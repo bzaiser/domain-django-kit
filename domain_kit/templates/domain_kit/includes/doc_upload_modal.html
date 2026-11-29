@@ -1,5 +1,5 @@
 <div class="modal fade" id="{{ modal_id|default:'docCreateModal' }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <form method="post" enctype="multipart/form-data" class="modal-content ds-upload-form">
             {% csrf_token %}
             <input type="hidden" name="action" value="create_doc">

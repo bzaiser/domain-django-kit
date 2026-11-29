@@ -124,7 +124,7 @@
 {% include "domain_kit/includes/doc_upload_modal.html" with modal_id="docCreateModal" modal_title="Neues Dokument hochladen" show_topic_select=True show_person_select=True show_asset_select=True all_assets=assets %}
 {% for d in documents %}
 <div class="modal fade" id="docEditModal-{{ d.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <form method="post" enctype="multipart/form-data" class="modal-content">
             {% csrf_token %}
             <input type="hidden" name="action" value="update_doc">

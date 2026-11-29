@@ -150,7 +150,7 @@
 
 <!-- Purge Confirmation Modal -->
 <div class="modal fade" id="dsPurgeConfirmModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <form method="post" class="modal-content border-danger">
             {% csrf_token %}
             <input type="hidden" name="action" value="purge_module">
@@ -412,7 +412,7 @@ document.addEventListener('click', function (e) {
 {% if active_tab == 'categories' %}
 {% for c in categories %}
 <div class="modal fade" id="catViewModal-{{ c.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header"><h6 class="modal-title fw-bold">{{ c.name }}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body small">
             <p><strong>Zweck:</strong> {{ c.get_purpose_display }} | <strong>Position:</strong> {{ c.position }}</p>
@@ -423,7 +423,7 @@ document.addEventListener('click', function (e) {
 </div>
 {% if can_write %}
 <div class="modal fade" id="catEditModal-{{ c.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog"><form method="post" class="modal-content">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable"><form method="post" class="modal-content">
         {% csrf_token %}<input type="hidden" name="action" value="update_category"><input type="hidden" name="return_purpose" value="{{ purpose_filter }}"><input type="hidden" name="pk" value="{{ c.id }}">
         <div class="modal-header"><h6 class="modal-title fw-bold">Kategorie bearbeiten</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body row g-2">
@@ -443,7 +443,7 @@ document.addEventListener('click', function (e) {
 {% if can_write %}
 {% for u in units %}
 <div class="modal fade" id="unitEditModal-{{ u.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog"><form method="post" class="modal-content">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable"><form method="post" class="modal-content">
         {% csrf_token %}<input type="hidden" name="action" value="update_unit"><input type="hidden" name="pk" value="{{ u.id }}">
         <div class="modal-header"><h6 class="modal-title fw-bold">Maßeinheit bearbeiten</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body row g-2">
@@ -466,7 +466,7 @@ document.addEventListener('click', function (e) {
 {% elif active_tab == 'statuses' %}
 {% for s in statuses %}
 <div class="modal fade" id="statusViewModal-{{ s.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header"><h6 class="modal-title fw-bold">{{ s.name }}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body small">
             <p><strong>Position:</strong> {{ s.position }} | <strong>Scope:</strong> {{ s.scope_label }}</p>
@@ -477,7 +477,7 @@ document.addEventListener('click', function (e) {
 </div>
 {% if can_write %}
 <div class="modal fade" id="statusEditModal-{{ s.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog"><form method="post" class="modal-content">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable"><form method="post" class="modal-content">
         {% csrf_token %}<input type="hidden" name="action" value="update_status"><input type="hidden" name="return_scope" value="{{ scope_filter }}"><input type="hidden" name="pk" value="{{ s.id }}">
         <div class="modal-header"><h6 class="modal-title fw-bold">Status bearbeiten</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body row g-2">
@@ -500,7 +500,7 @@ document.addEventListener('click', function (e) {
 {% elif active_tab == 'roles' %}
 {% for r in roles %}
 <div class="modal fade" id="roleViewModal-{{ r.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header"><h6 class="modal-title fw-bold">{{ r.name }}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body small">
             <p><strong>Position:</strong> {{ r.position }}</p>
@@ -512,7 +512,7 @@ document.addEventListener('click', function (e) {
 </div>
 {% if can_write %}
 <div class="modal fade" id="roleEditModal-{{ r.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog"><form method="post" class="modal-content">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable"><form method="post" class="modal-content">
         {% csrf_token %}<input type="hidden" name="action" value="update_role"><input type="hidden" name="pk" value="{{ r.id }}">
         <div class="modal-header"><h6 class="modal-title fw-bold">Rolle bearbeiten</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body row g-2">

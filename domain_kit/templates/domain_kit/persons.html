@@ -263,7 +263,7 @@
 {% for p in persons %}
 <!-- Person View Modal -->
 <div class="modal fade" id="personViewModal-{{ p.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">{% if p.title_prefix %}{{ p.title_prefix }} {% endif %}{{ p.full_name }}</h5>
@@ -345,7 +345,7 @@
 {% if can_write %}
 <!-- Person Edit Modal -->
 <div class="modal fade" id="personEditModal-{{ p.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <form method="post" enctype="multipart/form-data" class="modal-content">
             {% csrf_token %}
             <input type="hidden" name="action" value="update_person">
@@ -542,7 +542,7 @@
 {% if can_write %}
 <!-- Create Person Modal -->
 <div class="modal fade" id="personCreateModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <form method="post" enctype="multipart/form-data" class="modal-content">
             {% csrf_token %}
             <input type="hidden" name="action" value="create_person">

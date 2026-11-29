@@ -235,7 +235,7 @@
 {% if can_write %}
 <!-- Create Asset Modal -->
 <div class="modal fade" id="assetCreateModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <form method="post" class="modal-content">
             {% csrf_token %}
             <input type="hidden" name="action" value="create_asset">
@@ -337,7 +337,7 @@
 {% include "domain_kit/includes/doc_preview_modal.html" %}
 {% for a in all_assets %}
 <div class="modal fade" id="assetViewModal-{{ a.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header"><h5 class="modal-title">{{ a.title }} ({{ a.get_asset_type_display }})</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <div class="modal-body small">
@@ -352,7 +352,7 @@
 </div>
 {% if can_write %}
 <div class="modal fade" id="assetEditModal-{{ a.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <form method="post" class="modal-content">
             {% csrf_token %}
             <input type="hidden" name="action" value="update_asset">
