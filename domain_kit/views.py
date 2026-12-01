@@ -983,58 +983,96 @@ def settings_page_view(request):
     )
 
 
-@login_required
-def self_service_profile_view(request):
+def get_self_service_person(user, auto_link: bool = True):
+    """Return the Person linked to `user` (auto-linking by email if unlinked)."""
     person = (
-        Person.objects.filter(user=request.user)
+        Person.objects.filter(user=user)
         .select_related("category", "status")
         .prefetch_related("roles", "addresses")
         .first()
     )
-    if person is None and request.method == "POST" and request.user.email:
-        cand = Person.objects.filter(user__isnull=True, email__iexact=request.user.email).first()
+    if person is None and auto_link and getattr(user, "email", ""):
+        cand = Person.objects.filter(user__isnull=True, email__iexact=user.email).first()
         if cand is not None:
-            cand.user = request.user
+            cand.user = user
             cand.save(update_fields=["user"])
-            person = cand
-    if request.method == "POST":
-        if not person:
-            messages.error(request, "Ihrem Benutzerkonto ist noch kein Personenprofil zugeordnet.")
-            return redirect("domain_kit:self_service")
-        action = request.POST.get("action") or "save_contact"
-        if action == "save_contact":
-            person.email = (request.POST.get("email") or "").strip()[:140]
-            person.phone = (request.POST.get("phone") or "").strip()[:60]
-            person.mobile = (request.POST.get("mobile") or "").strip()[:60]
-            person.birth_date = request.POST.get("birth_date") or None
-            if request.FILES.get("photo"):
-                person.photo = request.FILES["photo"]
-            elif request.POST.get("remove_photo") == "1":
-                person.photo = None
-            person.save()
-            messages.success(request, "Ihre Kontaktdaten wurden aktualisiert.")
-            return redirect("domain_kit:self_service")
-        if action in ("create_address", "update_address"):
-            addr = (
-                get_object_or_404(Address, pk=request.POST.get("pk"), person=person)
-                if action == "update_address"
-                else Address(person=person)
+            person = (
+                Person.objects.filter(pk=cand.pk)
+                .select_related("category", "status")
+                .prefetch_related("roles", "addresses")
+                .first()
             )
-            addr.label = (request.POST.get("label") or "Hauptadresse").strip()[:80]
-            addr.street = (request.POST.get("street") or "").strip()[:140]
-            addr.address_addition = (request.POST.get("address_addition") or "").strip()[:140]
-            addr.postal_code = (request.POST.get("postal_code") or "").strip()[:24]
-            addr.city = (request.POST.get("city") or "").strip()[:80]
-            addr.state = (request.POST.get("state") or "").strip()[:80]
-            addr.country = (request.POST.get("country") or "Deutschland").strip()[:60]
-            addr.is_primary = bool(request.POST.get("is_primary"))
-            addr.save()
-            messages.success(request, "Adresse gespeichert.")
+    return person
+
+
+def handle_self_service_post(request, person) -> bool:
+    """Process contact/address POST actions for a user's linked Person. Returns True if handled."""
+    action = (request.POST.get("action") or "").strip()
+    if action not in ("save_contact", "create_address", "update_address", "delete_address"):
+        return False
+    if not person:
+        messages.error(request, "Ihrem Benutzerkonto ist noch kein Personenprofil zugeordnet.")
+        return True
+    if action == "save_contact":
+        new_email = (request.POST.get("email") or "").strip()[:140]
+        person.email = new_email
+        person.phone = (request.POST.get("phone") or "").strip()[:60]
+        person.mobile = (request.POST.get("mobile") or "").strip()[:60]
+        person.birth_date = request.POST.get("birth_date") or None
+        if request.FILES.get("photo"):
+            person.photo = request.FILES["photo"]
+        elif request.POST.get("remove_photo") == "1":
+            person.photo = None
+        person.save()
+        if new_email and getattr(request.user, "email", "") != new_email:
+            request.user.email = new_email
+            request.user.save(update_fields=["email"])
+        messages.success(request, "Ihre Kontaktdaten wurden aktualisiert.")
+        return True
+    if action in ("create_address", "update_address"):
+        addr = (
+            get_object_or_404(Address, pk=request.POST.get("pk"), person=person)
+            if action == "update_address"
+            else Address(person=person)
+        )
+        addr.label = (request.POST.get("label") or "Hauptadresse").strip()[:80]
+        addr.street = (request.POST.get("street") or "").strip()[:140]
+        addr.address_addition = (request.POST.get("address_addition") or "").strip()[:140]
+        addr.postal_code = (request.POST.get("postal_code") or "").strip()[:24]
+        addr.city = (request.POST.get("city") or "").strip()[:80]
+        addr.state = (request.POST.get("state") or "").strip()[:80]
+        addr.country = (request.POST.get("country") or "Deutschland").strip()[:60]
+        addr.is_primary = bool(request.POST.get("is_primary"))
+        addr.save()
+        messages.success(request, "Adresse gespeichert.")
+        return True
+    if action == "delete_address":
+        Address.objects.filter(pk=request.POST.get("pk"), person=person).delete()
+        messages.success(request, "Adresse entfernt.")
+        return True
+    return False
+
+
+@login_required
+def self_service_profile_view(request):
+    from django.urls import NoReverseMatch, reverse
+
+    person = get_self_service_person(request.user, auto_link=True)
+    if request.method == "POST":
+        if not request.POST.get("action"):
+            post_copy = request.POST.copy()
+            post_copy["action"] = "save_contact"
+            request.POST = post_copy
+        handle_self_service_post(request, person)
+        try:
+            return redirect(reverse("auth_kit:profile") + "?tab=contact")
+        except NoReverseMatch:
             return redirect("domain_kit:self_service")
-        if action == "delete_address":
-            Address.objects.filter(pk=request.POST.get("pk"), person=person).delete()
-            messages.success(request, "Adresse entfernt.")
-            return redirect("domain_kit:self_service")
+
+    try:
+        return redirect(reverse("auth_kit:profile") + "?tab=contact")
+    except NoReverseMatch:
+        pass
 
     addresses = list(person.addresses.all()) if person else []
     return render(
