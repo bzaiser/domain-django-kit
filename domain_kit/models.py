@@ -49,9 +49,31 @@ class DomainModuleSettings(models.Model):
     enable_global_search = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
+    _SOLO_CACHE_KEY = "domain_kit:DomainModuleSettings:solo"
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        try:
+            from django.core.cache import cache
+            cache.delete(self._SOLO_CACHE_KEY)
+        except Exception:
+            pass
+
     @classmethod
     def get_solo(cls):
+        try:
+            from django.core.cache import cache
+            cached = cache.get(cls._SOLO_CACHE_KEY)
+            if cached is not None:
+                return cached
+        except Exception:
+            cache = None
         obj, _ = cls.objects.get_or_create(pk=1)
+        if cache is not None:
+            try:
+                cache.set(cls._SOLO_CACHE_KEY, obj, 15)
+            except Exception:
+                pass
         return obj
 
     def is_module_enabled(self, module_key: str) -> bool:
@@ -278,6 +300,9 @@ class Person(models.Model):
 
     class Meta:
         ordering = ["last_name", "first_name", "id"]
+        indexes = [
+            models.Index(fields=["is_public", "last_name", "first_name"], name="domain_person_pub_name_idx"),
+        ]
 
     @property
     def full_name(self) -> str:
