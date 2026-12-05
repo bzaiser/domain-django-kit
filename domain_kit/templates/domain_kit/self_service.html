@@ -58,7 +58,7 @@
                         </div>
                         <div class="col-12">
                             <label class="form-label small">Profilfoto</label>
-                            <input type="file" name="photo" accept="image/*" class="form-control form-control-sm">
+                            <input type="file" name="photo" accept="image/*" class="form-control form-control-sm" data-ds-crop="profile:square">
                             {% if person.photo %}
                             <div class="d-flex align-items-center gap-2 mt-2">
                                 <img src="{% url 'domain_kit:person_photo' person.id %}" alt="{{ person.full_name }}" class="rounded-circle object-fit-cover" style="width: 44px; height: 44px;">
