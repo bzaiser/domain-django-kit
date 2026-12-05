@@ -54,13 +54,14 @@
 <div class="ds-tab-panel">
 {% if active_tab == 'persons' %}
 <div class="kpi-bento-grid mb-4">
-    {% include "design_studio/components/kpi_card.html" with title="Personen gesamt" value=kpi_persons_total unit="Pers." icon="bi-people" size="sm" state=1 %}
-    {% include "design_studio/components/kpi_card.html" with title="Verfügbare Rollen" value=kpi_roles_total unit="Rollen" icon="bi-person-badge" size="sm" state=2 %}
-    {% include "design_studio/components/kpi_card.html" with title="Adressen" value=kpi_addresses_total unit="Orte" icon="bi-geo-alt" size="sm" state=3 %}
-    {% include "design_studio/components/kpi_card.html" with title="Dokumente" value=kpi_docs_total unit="Dok." icon="bi-folder2-open" size="sm" state=4 %}
+    {% url 'domain_kit:settings' as kpi_roles_url %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="persons.total" title="Personen gesamt" value=kpi_persons_total unit="Pers." icon="bi-people" size="sm" state=1 target_tab="#persons-list-card" %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="persons.roles" title="Verfügbare Rollen" value=kpi_roles_total unit="Rollen" icon="bi-person-badge" size="sm" state=2 target_url=kpi_roles_url %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="persons.addresses" title="Adressen" value=kpi_addresses_total unit="Orte" icon="bi-geo-alt" size="sm" state=3 target_url="?tab=addresses" %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="persons.documents" title="Dokumente" value=kpi_docs_total unit="Dok." icon="bi-folder2-open" size="sm" state=4 target_url="?tab=documents" %}
 </div>
 
-<div class="card shadow-sm">
+<div class="card shadow-sm" id="persons-list-card">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span><i class="bi bi-table me-1"></i> Personen &amp; Rollen</span>
         <form method="get" class="d-flex flex-wrap align-items-center gap-2">
@@ -161,10 +162,10 @@
 
 {% elif active_tab == 'addresses' %}
 <div class="kpi-bento-grid mb-4">
-    {% include "design_studio/components/kpi_card.html" with title="Adressen gesamt" value=kpi_addresses_total unit="Orte" icon="bi-geo-alt" size="sm" state=3 %}
-    {% include "design_studio/components/kpi_card.html" with title="Verknüpfte Personen" value=kpi_persons_total unit="Pers." icon="bi-people" size="sm" state=1 %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="addresses.total" title="Adressen gesamt" value=kpi_addresses_total unit="Orte" icon="bi-geo-alt" size="sm" state=3 target_tab="#addresses-list-card" %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="addresses.persons" title="Verknüpfte Personen" value=kpi_persons_total unit="Pers." icon="bi-people" size="sm" state=1 target_url="?tab=persons" %}
 </div>
-<div class="card shadow-sm">
+<div class="card shadow-sm" id="addresses-list-card">
     <div class="card-header"><i class="bi bi-geo-alt me-1"></i> Adressen & Standorte</div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -206,9 +207,9 @@
 
 {% elif active_tab == 'documents' %}
 <div class="kpi-bento-grid mb-4">
-    {% include "design_studio/components/kpi_card.html" with title="Dokumente (Personen)" value=kpi_docs_total unit="Dok." icon="bi-folder2-open" size="sm" state=4 %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="persons.docs_tab" title="Dokumente (Personen)" value=kpi_docs_total unit="Dok." icon="bi-folder2-open" size="sm" state=4 target_tab="#person-docs-list-card" %}
 </div>
-<div class="card shadow-sm">
+<div class="card shadow-sm" id="person-docs-list-card">
     <div class="card-header"><i class="bi bi-folder2-open me-1"></i> Dokumente zum Thema Personen</div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">

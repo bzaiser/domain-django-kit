@@ -23,12 +23,12 @@
 
 {% if q %}
 <div class="kpi-bento-grid mb-3">
-    {% include "design_studio/components/kpi_card.html" with title="Treffer gesamt" value=total_hits unit="Treffer" icon="bi-search" size="sm" state=1 %}
-    {% include "design_studio/components/kpi_card.html" with title="Bereiche mit Treffern" value=search_all_groups|length unit="Bereiche" icon="bi-layers" size="sm" state=2 %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="search.hits" title="Treffer gesamt" value=total_hits unit="Treffer" icon="bi-search" size="sm" state=1 target_tab="#search-results-list" %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="search.scopes" title="Bereiche mit Treffern" value=search_all_groups|length unit="Bereiche" icon="bi-layers" size="sm" state=2 target_tab="#search-scopes-bar" %}
 </div>
 
 {% if search_all_groups %}
-<div class="d-flex flex-wrap gap-2 mb-3">
+<div class="d-flex flex-wrap gap-2 mb-3" id="search-scopes-bar">
     <a href="?q={{ q|urlencode }}" class="btn btn-sm rounded-pill px-3 {% if not scope_filter %}btn-primary{% else %}btn-outline-secondary{% endif %}">Alle ({{ total_hits }})</a>
     {% for grp in search_all_groups %}
     <a href="?q={{ q|urlencode }}&scope={{ grp.key|urlencode }}" class="btn btn-sm rounded-pill px-3 {% if scope_filter == grp.key %}btn-primary{% else %}btn-outline-secondary{% endif %}"><i class="bi {{ grp.icon }} me-1"></i>{{ grp.label }} ({{ grp.hits|length }})</a>
@@ -36,6 +36,7 @@
 </div>
 {% endif %}
 
+<div id="search-results-list">
 {% for grp in search_groups %}
 <div class="card shadow-sm mb-3">
     <div class="card-header fw-bold d-flex justify-content-between align-items-center">
@@ -72,6 +73,7 @@
     </div>
 </div>
 {% endfor %}
+</div>
 
 {% if total_hits == 0 %}
 <div class="alert alert-info"><i class="bi bi-info-circle me-1"></i>Keine Treffer für „{{ q }}“ in den aktiven Bereichen gefunden.</div>
