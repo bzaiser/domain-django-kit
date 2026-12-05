@@ -1,0 +1,331 @@
+<div class="offcanvas-header border-bottom py-3 align-items-start gap-3">
+    <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1">
+        {% if p.photo %}
+        <img src="{% url 'domain_kit:person_photo' p.id %}" alt="{{ p.full_name }}" class="rounded-circle object-fit-cover flex-shrink-0 border shadow-sm" style="width: 56px; height: 56px;">
+        {% else %}
+        <span class="rounded-circle d-inline-flex align-items-center justify-content-center fw-bold flex-shrink-0 border {% if p.contact_type == 'organization' %}bg-info-subtle text-info-emphasis{% else %}bg-primary-subtle text-primary{% endif %}" style="width: 56px; height: 56px; font-size: 1.15rem;">
+            {% if p.contact_type == 'organization' %}<i class="bi bi-building"></i>{% else %}{{ p.initials }}{% endif %}
+        </span>
+        {% endif %}
+        <div class="min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-1">
+                <h5 class="offcanvas-title fw-bold mb-0 text-truncate">{{ p.full_name }}</h5>
+                {% if p.contact_type == 'organization' %}
+                <span class="badge bg-info-subtle text-info-emphasis border rounded-pill" style="font-size: 0.68rem;">Organisation</span>
+                {% endif %}
+            </div>
+            <div class="small text-muted text-truncate">
+                {% if p.job_title %}{{ p.job_title }}{% endif %}{% if p.job_title and p.company %} · {% endif %}{% if p.company and p.contact_type != 'organization' %}{{ p.company }}{% endif %}{% if p.department %} ({{ p.department }}){% endif %}
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-1 small">
+                {% if p.status %}
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="rounded-circle d-inline-block" style="width: 8px; height: 8px; background: {{ p.status.badge_bg|default:'var(--bs-success)' }};"></span>
+                    <span>{{ p.status.name }}</span>
+                </span>
+                {% endif %}
+                <span class="text-muted">·</span>
+                {% if p.is_public %}
+                <span class="text-success"><i class="bi bi-globe2 me-1"></i>Öffentlich</span>
+                {% else %}
+                <span class="text-muted"><i class="bi bi-lock me-1"></i>Intern</span>
+                {% endif %}
+                {% if p.user %}
+                <span class="text-muted">·</span>
+                <span class="text-primary" title="Verknüpftes Benutzerkonto"><i class="bi bi-person-check me-1"></i>@{{ p.user.username }}</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <button type="button" class="btn-close mt-1" data-bs-dismiss="offcanvas" aria-label="Schließen"></button>
+</div>
+
+<div class="px-3 py-2 border-bottom bg-body-tertiary d-flex flex-wrap gap-2">
+    {% if p.email %}
+    <a href="mailto:{{ p.email }}" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="bi bi-envelope me-1"></i>E-Mail</a>
+    {% endif %}
+    {% if p.phone or p.mobile %}
+    <a href="tel:{{ p.mobile|default:p.phone }}" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="bi bi-telephone me-1"></i>Anrufen</a>
+    {% endif %}
+    <a href="{% url 'domain_kit:person_vcard' p.id %}" class="btn btn-sm btn-outline-secondary rounded-pill px-3"><i class="bi bi-person-vcard me-1"></i>vCard</a>
+    {% if can_write %}
+    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 ms-auto" onclick="dkOpenEditFromDrawer({{ p.id }})">
+        <i class="bi bi-pencil me-1"></i>Bearbeiten
+    </button>
+    {% endif %}
+</div>
+
+<div class="offcanvas-body p-3">
+    <ul class="nav nav-pills nav-fill bg-body-tertiary p-1 rounded-3 mb-3 small" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active py-1 px-2" data-bs-toggle="pill" data-bs-target="#drwOverview-{{ p.id }}" type="button" role="tab">Übersicht</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link py-1 px-2" data-bs-toggle="pill" data-bs-target="#drwAddresses-{{ p.id }}" type="button" role="tab">Adressen ({{ p.addresses.all|length }})</button>
+        </li>
+        {% if can_sensitive_docs %}
+        <li class="nav-item" role="presentation">
+            <button class="nav-link py-1 px-2" data-bs-toggle="pill" data-bs-target="#drwDocs-{{ p.id }}" type="button" role="tab">Dokumente ({{ person_docs|length }})</button>
+        </li>
+        {% endif %}
+        <li class="nav-item" role="presentation">
+            <button class="nav-link py-1 px-2" data-bs-toggle="pill" data-bs-target="#drwLinks-{{ p.id }}" type="button" role="tab">Zugang &amp; Verträge</button>
+        </li>
+    </ul>
+
+    <div class="tab-content small">
+        {# Tab 1: Übersicht #}
+        <div class="tab-pane fade show active" id="drwOverview-{{ p.id }}" role="tabpanel">
+            <div class="card border shadow-none mb-3">
+                <div class="card-body p-3 d-flex flex-column gap-2">
+                    <div class="text-uppercase text-muted fw-semibold" style="font-size: 0.7rem; letter-spacing: 0.04em;">Kontaktdaten</div>
+                    {% if p.salutation or p.title_prefix %}
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Anrede / Titel</span><span class="fw-medium">{{ p.salutation }} {{ p.title_prefix }}</span></div>
+                    {% endif %}
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="text-muted"><i class="bi bi-envelope me-1"></i>E-Mail</span>
+                        {% if p.email %}
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <a href="mailto:{{ p.email }}" class="text-decoration-none fw-medium">{{ p.email }}</a>
+                            <button type="button" class="btn btn-sm btn-link p-0 text-muted" title="Kopieren" onclick="dkCopyText('{{ p.email|escapejs }}', this)"><i class="bi bi-clipboard"></i></button>
+                        </span>
+                        {% else %}<span class="text-muted">—</span>{% endif %}
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="text-muted"><i class="bi bi-telephone me-1"></i>Telefon</span>
+                        {% if p.phone %}
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <a href="tel:{{ p.phone }}" class="text-decoration-none fw-medium">{{ p.phone }}</a>
+                            <button type="button" class="btn btn-sm btn-link p-0 text-muted" title="Kopieren" onclick="dkCopyText('{{ p.phone|escapejs }}', this)"><i class="bi bi-clipboard"></i></button>
+                        </span>
+                        {% else %}<span class="text-muted">—</span>{% endif %}
+                    </div>
+                    {% if p.mobile %}
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="text-muted"><i class="bi bi-phone me-1"></i>Mobil</span>
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <a href="tel:{{ p.mobile }}" class="text-decoration-none fw-medium">{{ p.mobile }}</a>
+                            <button type="button" class="btn btn-sm btn-link p-0 text-muted" title="Kopieren" onclick="dkCopyText('{{ p.mobile|escapejs }}', this)"><i class="bi bi-clipboard"></i></button>
+                        </span>
+                    </div>
+                    {% endif %}
+                    {% if p.website %}
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="text-muted"><i class="bi bi-globe me-1"></i>Website</span>
+                        <a href="{{ p.website }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-truncate" style="max-width: 260px;">{{ p.website }}</a>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="card border shadow-none mb-3">
+                <div class="card-body p-3 d-flex flex-column gap-2">
+                    <div class="text-uppercase text-muted fw-semibold" style="font-size: 0.7rem; letter-spacing: 0.04em;">Zuordnung &amp; Rollen</div>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="text-muted">Personengruppe</span>
+                        {% if p.category %}
+                        <span class="badge rounded-pill" style="background: {{ p.category.badge_bg }}; color: {{ p.category.badge_fg }};">{{ p.category.name }}</span>
+                        {% else %}<span class="text-muted">—</span>{% endif %}
+                    </div>
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <span class="text-muted">Rollen</span>
+                        <div class="d-flex flex-wrap justify-content-end gap-1">
+                            {% for r in p.roles.all %}
+                            <span class="badge rounded-pill border bg-body-tertiary text-body">{{ r.name }}</span>
+                            {% empty %}<span class="text-muted">—</span>{% endfor %}
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="text-muted">Verantwortlich</span>
+                        <span class="fw-medium">{{ p.responsible_person.full_name|default:"—" }}</span>
+                    </div>
+                    {% if p.birth_date %}
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="text-muted">Geburtstag</span>
+                        <span class="fw-medium">{{ p.birth_date|date:"d.m.Y" }}</span>
+                    </div>
+                    {% endif %}
+                    {% if p.tax_id %}
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="text-muted">Steuer- / USt-ID</span>
+                        <span class="font-monospace">{{ p.tax_id }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if p.bio %}
+            <div class="card border shadow-none mb-3">
+                <div class="card-body p-3">
+                    <div class="text-uppercase text-muted fw-semibold mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Öffentliche Kurz-Bio</div>
+                    <div class="text-break">{{ p.bio|linebreaksbr }}</div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if p.notes %}
+            <div class="card border shadow-none">
+                <div class="card-body p-3">
+                    <div class="text-uppercase text-muted fw-semibold mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Interne Notizen</div>
+                    <div class="text-break text-muted">{{ p.notes|linebreaksbr }}</div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        {# Tab 2: Adressen #}
+        <div class="tab-pane fade" id="drwAddresses-{{ p.id }}" role="tabpanel">
+            <div class="d-flex flex-column gap-2 mb-3">
+                {% for a in p.addresses.all %}
+                <div class="card border shadow-none">
+                    <div class="card-body p-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                <span class="fw-bold">{{ a.label }}</span>
+                                {% if a.is_primary %}<span class="badge bg-warning-subtle text-warning-emphasis border rounded-pill">Primär</span>{% endif %}
+                                {% if a.category %}<span class="badge bg-body-secondary text-body border rounded-pill">{{ a.category.name }}</span>{% endif %}
+                            </div>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" title="Postanschrift kopieren"
+                                        onclick="dkCopyText('{{ p.full_name|escapejs }}\n{{ a.street|escapejs }}{% if a.address_addition %}\n{{ a.address_addition|escapejs }}{% endif %}\n{{ a.postal_code|escapejs }} {{ a.city|escapejs }}', this)">
+                                    <i class="bi bi-clipboard"></i>
+                                </button>
+                                <a href="https://www.openstreetmap.org/search?query={{ a.street|urlencode }}%20{{ a.postal_code|urlencode }}%20{{ a.city|urlencode }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" title="Auf OpenStreetMap anzeigen">
+                                    <i class="bi bi-map"></i>
+                                </a>
+                            </div>
+                        </div>
+                        <div class="text-body">
+                            {{ a.street }}{% if a.address_addition %}, {{ a.address_addition }}{% endif %}<br>
+                            {{ a.postal_code }} {{ a.city }}{% if a.country and a.country != 'Deutschland' %}, {{ a.country }}{% endif %}
+                        </div>
+                        {% if a.phone or a.email %}
+                        <div class="text-muted mt-1" style="font-size: 0.78rem;">
+                            {% if a.phone %}<i class="bi bi-telephone me-1"></i>{{ a.phone }}{% endif %}
+                            {% if a.phone and a.email %} · {% endif %}
+                            {% if a.email %}<i class="bi bi-envelope me-1"></i>{{ a.email }}{% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% empty %}
+                <div class="text-muted text-center py-3 border rounded-3 bg-body-tertiary">Noch keine Adresse hinterlegt.</div>
+                {% endfor %}
+            </div>
+
+            {% if can_write and mod_map.addresses.can_write %}
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill w-100" data-bs-toggle="collapse" data-bs-target="#drwAddAddrForm-{{ p.id }}">
+                <i class="bi bi-plus-circle me-1"></i>Adresse direkt hinzufügen
+            </button>
+            <div class="collapse mt-2" id="drwAddAddrForm-{{ p.id }}">
+                <form method="post" action="{% url 'domain_kit:persons' %}" class="card border shadow-none p-3 d-flex flex-column gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="create_address">
+                    <input type="hidden" name="person_id" value="{{ p.id }}">
+                    <input type="hidden" name="next_tab" value="persons">
+                    <div class="row g-2">
+                        <div class="col-7">
+                            <input type="text" name="label" class="form-control form-control-sm" value="Hauptadresse" placeholder="Bezeichnung (z. B. Büro, Privat)" required>
+                        </div>
+                        <div class="col-5">
+                            <select name="category_id" class="form-select form-select-sm">
+                                <option value="">Typ (optional)</option>
+                                {% for c in address_categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <input type="text" name="street" class="form-control form-control-sm" placeholder="Straße &amp; Hausnummer" required>
+                        </div>
+                        <div class="col-4">
+                            <input type="text" name="postal_code" class="form-control form-control-sm" placeholder="PLZ">
+                        </div>
+                        <div class="col-8">
+                            <input type="text" name="city" class="form-control form-control-sm" placeholder="Ort" required>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center pt-1">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" name="is_primary" id="drwAddrPrim-{{ p.id }}" checked>
+                            <label class="form-check-label small" for="drwAddrPrim-{{ p.id }}">Primäradresse</label>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3">Speichern</button>
+                    </div>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+
+        {# Tab 3: Dokumente #}
+        {% if can_sensitive_docs %}
+        <div class="tab-pane fade" id="drwDocs-{{ p.id }}" role="tabpanel">
+            <div class="d-flex flex-column gap-2">
+                {% for d in person_docs %}
+                <div class="border rounded-3 p-2 d-flex justify-content-between align-items-center gap-2 bg-body-tertiary">
+                    <div class="min-w-0">
+                        <div class="fw-semibold text-truncate">{{ d.title }}</div>
+                        <div class="text-muted" style="font-size: 0.76rem;">{{ d.document_date|date:"d.m.Y"|default:"Ohne Datum" }}{% if d.category %} · {{ d.category.name }}{% endif %}</div>
+                    </div>
+                    {% if d.file %}
+                    <a href="{% url 'domain_kit:document_download' d.id %}" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2 flex-shrink-0"><i class="bi bi-download"></i></a>
+                    {% endif %}
+                </div>
+                {% empty %}
+                <div class="text-muted text-center py-3 border rounded-3 bg-body-tertiary">Keine verknüpften Dokumente.</div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {# Tab 4: Zugang & Verträge #}
+        <div class="tab-pane fade" id="drwLinks-{{ p.id }}" role="tabpanel">
+            <div class="card border shadow-none mb-3">
+                <div class="card-body p-3">
+                    <div class="text-uppercase text-muted fw-semibold mb-2" style="font-size: 0.7rem; letter-spacing: 0.04em;">Benutzerkonto &amp; Berechtigungen</div>
+                    {% if p.user %}
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-semibold"><i class="bi bi-person-badge me-1 text-primary"></i>@{{ p.user.username }}</span>
+                        <span class="badge rounded-pill {% if p.user.is_active %}bg-success-subtle text-success-emphasis{% else %}bg-secondary-subtle text-secondary-emphasis{% endif %}">{% if p.user.is_active %}Aktiv{% else %}Deaktiviert{% endif %}</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1">
+                        {% if p.user.is_superuser %}<span class="badge text-bg-danger rounded-pill">Superuser</span>{% endif %}
+                        {% if p.user.is_staff %}<span class="badge text-bg-primary rounded-pill">Admin / Staff</span>{% endif %}
+                        {% for g in p.user.groups.all %}
+                        <span class="badge bg-primary-subtle text-primary-emphasis border rounded-pill">{{ g.name }}</span>
+                        {% empty %}
+                        {% if not p.user.is_superuser and not p.user.is_staff %}<span class="text-muted">Keine Berechtigungsgruppen zugewiesen.</span>{% endif %}
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="text-muted">Kein Benutzerkonto verknüpft.{% if can_manage_logins and can_write %} Über „Bearbeiten → Zugang &amp; Rechte“ anlegbar.{% endif %}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if mod_map.contracts.can_read %}
+            <div class="card border shadow-none">
+                <div class="card-body p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-uppercase text-muted fw-semibold" style="font-size: 0.7rem; letter-spacing: 0.04em;">Verträge ({{ person_contracts|length }})</span>
+                        {% if can_write and mod_map.contracts.can_write %}
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2" onclick="dkOpenContractFromDrawer({{ p.id }})">
+                            <i class="bi bi-plus-lg me-1"></i>Vertrag
+                        </button>
+                        {% endif %}
+                    </div>
+                    {% for c in person_contracts %}
+                    <div class="border rounded-3 p-2 mb-2 bg-body-tertiary d-flex justify-content-between align-items-center gap-2">
+                        <div class="min-w-0">
+                            <div class="fw-semibold text-truncate">{{ c.title }}</div>
+                            <div class="text-muted" style="font-size: 0.76rem;">{% if c.quantity %}{{ c.quantity }} €{% endif %}{% if c.billing_interval %} / {{ c.billing_interval }}{% endif %}{% if c.start_date %} · ab {{ c.start_date|date:"d.m.Y" }}{% endif %}</div>
+                        </div>
+                        {% if c.status %}<span class="badge bg-body-secondary text-body border">{{ c.status.name }}</span>{% endif %}
+                    </div>
+                    {% empty %}
+                    <div class="text-muted">Keine Verträge verknüpft.</div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>

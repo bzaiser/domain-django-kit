@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group
 from django.db.models import Q, Sum
-from django.http import FileResponse, Http404, HttpResponseForbidden, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 
@@ -164,18 +164,33 @@ def persons_page_view(request):
 
         if action in ("create_person", "update_person"):
             person = get_object_or_404(Person, pk=request.POST.get("pk")) if action == "update_person" else Person()
+            ctype = (request.POST.get("contact_type") or "person").strip()
+            person.contact_type = ctype if ctype in ("person", "organization") else "person"
             person.salutation = (request.POST.get("salutation") or "").strip()[:30]
             person.title_prefix = (request.POST.get("title_prefix") or "").strip()[:40]
-            person.first_name = (request.POST.get("first_name") or "").strip()[:80] or "Neu"
-            person.last_name = (request.POST.get("last_name") or "").strip()[:80]
+            person.company = (request.POST.get("company") or "").strip()[:120]
+            raw_fn = (request.POST.get("first_name") or "").strip()[:80]
+            raw_ln = (request.POST.get("last_name") or "").strip()[:80]
+            if person.contact_type == "organization":
+                person.first_name = raw_fn
+                person.last_name = raw_ln
+                if not person.company and (raw_fn or raw_ln):
+                    person.company = f"{raw_fn} {raw_ln}".strip()[:120]
+                elif not person.company:
+                    person.company = "Neue Organisation"
+            else:
+                person.first_name = raw_fn or "Neu"
+                person.last_name = raw_ln
             display_name = (request.POST.get("display_name") or "").strip()[:140]
             if not display_name and action == "create_person":
-                display_name = f"{person.first_name} {person.last_name}".strip()[:140]
+                display_name = (
+                    person.company if (person.contact_type == "organization" and person.company)
+                    else f"{person.first_name} {person.last_name}".strip()
+                )[:140]
             person.display_name = display_name
             person.email = (request.POST.get("email") or "").strip()[:140]
             person.phone = (request.POST.get("phone") or "").strip()[:60]
             person.mobile = (request.POST.get("mobile") or "").strip()[:60]
-            person.company = (request.POST.get("company") or "").strip()[:120]
             person.department = (request.POST.get("department") or "").strip()[:100]
             person.job_title = (request.POST.get("job_title") or "").strip()[:100]
             person.birth_date = request.POST.get("birth_date") or None
@@ -278,7 +293,10 @@ def persons_page_view(request):
             addr.notes = (request.POST.get("notes") or "").strip()[:200]
             addr.save()
             messages.success(request, "Adresse gespeichert.")
-            return redirect(f"{request.path}?tab=addresses")
+            next_tab = (request.POST.get("next_tab") or "addresses").strip()
+            if next_tab not in ("persons", "addresses", "documents"):
+                next_tab = "addresses"
+            return redirect(f"{request.path}?tab={next_tab}")
 
         if action == "delete_address":
             Address.objects.filter(pk=request.POST.get("pk")).delete()
@@ -327,26 +345,110 @@ def persons_page_view(request):
             messages.success(request, f"Vertrag „{contract.title}“ mit {person.full_name} verknüpft.")
             return redirect(f"{request.path}?tab=persons")
 
-    persons = Person.objects.select_related("category", "status", "responsible_person").prefetch_related(
-        "roles", "addresses", "assets__status", "documents"
+    base_persons_qs = Person.objects.select_related("category", "status", "responsible_person", "user").prefetch_related(
+        "roles", "addresses__category", "assets__status", "documents", "user__groups"
     )
+    all_persons_list = list(base_persons_qs)
+    available_letters = sorted({
+        (
+            (p.company or p.display_name or p.last_name or p.first_name or "")[:1].upper()
+            if p.contact_type == "organization"
+            else (p.last_name or p.first_name or p.display_name or "")[:1].upper()
+        )
+        for p in all_persons_list
+        if (
+            (p.company or p.display_name or p.last_name or p.first_name or "")[:1].isalpha()
+            if p.contact_type == "organization"
+            else (p.last_name or p.first_name or p.display_name or "")[:1].isalpha()
+        )
+    })
+
+    persons = base_persons_qs
     category_filter = (request.GET.get("category") or "").strip()
     status_filter = (request.GET.get("status") or "").strip()
+    role_filter = (request.GET.get("role") or "").strip()
+    visibility_filter = (request.GET.get("visibility") or "").strip()
+    contact_type_filter = (request.GET.get("contact_type") or "").strip()
+    letter_filter = (request.GET.get("letter") or "").strip().upper()[:1]
+    sort_by = (request.GET.get("sort") or "name").strip()
+    view_mode = (request.GET.get("view") or "list").strip()
+    if view_mode not in ("list", "cards"):
+        view_mode = "list"
     q = (request.GET.get("q") or "").strip()
     if category_filter.isdigit():
         persons = persons.filter(category_id=int(category_filter))
     if status_filter.isdigit():
         persons = persons.filter(status_id=int(status_filter))
+    if role_filter.isdigit():
+        persons = persons.filter(roles__id=int(role_filter))
+    if visibility_filter == "public":
+        persons = persons.filter(is_public=True)
+    elif visibility_filter == "internal":
+        persons = persons.filter(is_public=False)
+    if contact_type_filter in ("person", "organization"):
+        persons = persons.filter(contact_type=contact_type_filter)
+    if letter_filter and letter_filter.isalpha():
+        persons = persons.filter(
+            Q(contact_type="person", last_name__istartswith=letter_filter)
+            | Q(contact_type="person", last_name="", first_name__istartswith=letter_filter)
+            | Q(contact_type="organization", company__istartswith=letter_filter)
+            | Q(contact_type="organization", company="", display_name__istartswith=letter_filter)
+        )
     if q:
         persons = persons.filter(
-            Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(email__icontains=q) | Q(phone__icontains=q)
-        )
+            Q(first_name__icontains=q)
+            | Q(last_name__icontains=q)
+            | Q(display_name__icontains=q)
+            | Q(company__icontains=q)
+            | Q(department__icontains=q)
+            | Q(job_title__icontains=q)
+            | Q(email__icontains=q)
+            | Q(phone__icontains=q)
+            | Q(mobile__icontains=q)
+            | Q(addresses__city__icontains=q)
+            | Q(addresses__postal_code__icontains=q)
+            | Q(roles__name__icontains=q)
+        ).distinct()
+    if sort_by == "company":
+        persons = persons.order_by("company", "last_name", "first_name", "id")
+    elif sort_by == "newest":
+        persons = persons.order_by("-created_at", "-id")
+    else:
+        sort_by = "name"
+        persons = persons.order_by("last_name", "first_name", "company", "id")
+
     exp_resp = _maybe_grid_export(
-        request, persons, ["id", "first_name", "last_name", "email", "phone", "category__name", "status__name"], "personen"
+        request,
+        persons,
+        ["id", "contact_type", "first_name", "last_name", "company", "email", "phone", "mobile", "category__name", "status__name"],
+        "personen",
     )
     if exp_resp is not None:
         return exp_resp
-    addresses = Address.objects.select_related("person", "category")
+
+    addresses_all = Address.objects.select_related("person", "category")
+    addresses = addresses_all
+    addr_q = (request.GET.get("addr_q") or "").strip()
+    addr_category = (request.GET.get("addr_category") or "").strip()
+    addr_standalone = request.GET.get("addr_standalone") == "1"
+    addr_view = (request.GET.get("addr_view") or "cards").strip()
+    if addr_view not in ("cards", "table"):
+        addr_view = "cards"
+    if addr_category.isdigit():
+        addresses = addresses.filter(category_id=int(addr_category))
+    if addr_standalone:
+        addresses = addresses.filter(person__isnull=True)
+    if addr_q:
+        addresses = addresses.filter(
+            Q(label__icontains=addr_q)
+            | Q(street__icontains=addr_q)
+            | Q(postal_code__icontains=addr_q)
+            | Q(city__icontains=addr_q)
+            | Q(person__first_name__icontains=addr_q)
+            | Q(person__last_name__icontains=addr_q)
+            | Q(person__company__icontains=addr_q)
+        )
+
     can_sensitive_docs = _can_access_sensitive_person_docs(request.user)
     if can_sensitive_docs:
         person_docs = Document.objects.filter(Q(topic="person") | Q(person__isnull=False)).select_related(
@@ -355,6 +457,12 @@ def persons_page_view(request):
     else:
         person_docs = Document.objects.none()
 
+    can_manage_logins = (
+        request.user.is_superuser
+        or request.user.is_staff
+        or request.user.groups.filter(name__in=("Leitung / Vorstand", "Vorstand", "Personalverantwortlicher")).exists()
+    )
+
     return render(
         request,
         "domain_kit/persons.html",
@@ -362,10 +470,23 @@ def persons_page_view(request):
             "active_tab": active_tab,
             "can_write": can_write,
             "persons": persons,
+            "all_persons": all_persons_list,
             "addresses": addresses,
             "person_docs": person_docs,
+            "can_sensitive_docs": can_sensitive_docs,
             "category_filter": category_filter,
             "status_filter": status_filter,
+            "role_filter": role_filter,
+            "visibility_filter": visibility_filter,
+            "contact_type_filter": contact_type_filter,
+            "letter_filter": letter_filter,
+            "available_letters": available_letters,
+            "sort_by": sort_by,
+            "view_mode": view_mode,
+            "addr_q": addr_q,
+            "addr_category": addr_category,
+            "addr_standalone": addr_standalone,
+            "addr_view": addr_view,
             "q": q,
             "person_categories": Category.for_purpose("person", "general"),
             "address_categories": Category.for_purpose("address", "location", "general"),
@@ -380,18 +501,131 @@ def persons_page_view(request):
             "units": Unit.objects.all(),
             "auth_users": get_user_model().objects.order_by("username"),
             "auth_groups": Group.objects.all().order_by("name"),
-            "can_manage_logins": (
-                request.user.is_superuser
-                or request.user.is_staff
-                or request.user.groups.filter(name__in=("Leitung / Vorstand", "Vorstand", "Personalverantwortlicher")).exists()
-            ),
+            "can_manage_logins": can_manage_logins,
             "kpi_persons_total": persons.count(),
             "kpi_roles_total": Role.objects.count(),
-            "kpi_addresses_total": addresses.count(),
+            "kpi_addresses_total": addresses_all.count(),
             "kpi_docs_total": person_docs.count(),
             "mod_map": mod_map,
         },
     )
+
+
+def _vcard_escape(val: str) -> str:
+    return (
+        str(val or "")
+        .replace("\\", "\\\\")
+        .replace("\r\n", "\\n")
+        .replace("\n", "\\n")
+        .replace(";", "\\;")
+        .replace(",", "\\,")
+    )
+
+
+def _build_vcard_for_person(p: Person) -> str:
+    lines = ["BEGIN:VCARD", "VERSION:3.0"]
+    fn = p.full_name
+    lines.append(f"FN:{_vcard_escape(fn)}")
+    if p.contact_type == "organization":
+        lines.append(f"N:{_vcard_escape(p.company or fn)};;;;")
+        lines.append(f"ORG:{_vcard_escape(p.company or fn)}")
+    else:
+        lines.append(f"N:{_vcard_escape(p.last_name)};{_vcard_escape(p.first_name)};;{_vcard_escape(p.title_prefix)};")
+        if p.company:
+            org = f"{_vcard_escape(p.company)};{_vcard_escape(p.department)}" if p.department else _vcard_escape(p.company)
+            lines.append(f"ORG:{org}")
+    if p.job_title:
+        lines.append(f"TITLE:{_vcard_escape(p.job_title)}")
+    if p.email:
+        lines.append(f"EMAIL;TYPE=INTERNET:{_vcard_escape(p.email)}")
+    if p.phone:
+        lines.append(f"TEL;TYPE=WORK,VOICE:{_vcard_escape(p.phone)}")
+    if p.mobile:
+        lines.append(f"TEL;TYPE=CELL:{_vcard_escape(p.mobile)}")
+    if p.website:
+        lines.append(f"URL:{_vcard_escape(p.website)}")
+    if p.birth_date:
+        lines.append(f"BDAY:{p.birth_date.strftime('%Y-%m-%d')}")
+    for addr in p.addresses.all():
+        street_full = f"{addr.street} {addr.address_addition}".strip()
+        lines.append(
+            f"ADR;TYPE=WORK:;;{_vcard_escape(street_full)};{_vcard_escape(addr.city)};"
+            f"{_vcard_escape(addr.state)};{_vcard_escape(addr.postal_code)};{_vcard_escape(addr.country)}"
+        )
+    if p.notes:
+        lines.append(f"NOTE:{_vcard_escape(p.notes[:400])}")
+    lines.append("END:VCARD")
+    return "\r\n".join(lines) + "\r\n"
+
+
+@login_required
+def person_drawer_view(request, pk):
+    solo = DomainModuleSettings.get_solo()
+    if not solo.is_module_enabled("persons"):
+        return HttpResponseForbidden("Modul Personen ist deaktiviert.")
+    access = get_module_access(request.user, "persons")
+    if access == "none":
+        return HttpResponseForbidden("Kein Zugriff auf Modul Personen.")
+    can_write = access == "write"
+    mod_map = get_user_module_map(request.user)
+    person = get_object_or_404(
+        Person.objects.select_related("category", "status", "responsible_person", "user").prefetch_related(
+            "roles", "addresses__category", "assets__status", "documents", "user__groups"
+        ),
+        pk=pk,
+    )
+    can_sensitive_docs = _can_access_sensitive_person_docs(request.user)
+    person_docs = list(person.documents.all()) if can_sensitive_docs else []
+    person_contracts = [a for a in person.assets.all() if a.asset_type == "contract"] if mod_map.get("contracts", {}).get("can_read") else []
+    can_manage_logins = (
+        request.user.is_superuser
+        or request.user.is_staff
+        or request.user.groups.filter(name__in=("Leitung / Vorstand", "Vorstand", "Personalverantwortlicher")).exists()
+    )
+    return render(
+        request,
+        "domain_kit/partials/_person_drawer.html",
+        {
+            "p": person,
+            "can_write": can_write,
+            "mod_map": mod_map,
+            "can_sensitive_docs": can_sensitive_docs,
+            "person_docs": person_docs,
+            "person_contracts": person_contracts,
+            "can_manage_logins": can_manage_logins,
+            "address_categories": Category.for_purpose("address", "location", "general"),
+        },
+    )
+
+
+@login_required
+def person_vcard_view(request, pk):
+    solo = DomainModuleSettings.get_solo()
+    if not solo.is_module_enabled("persons") or get_module_access(request.user, "persons") == "none":
+        return HttpResponseForbidden("Kein Zugriff auf Modul Personen.")
+    person = get_object_or_404(Person.objects.prefetch_related("addresses"), pk=pk)
+    vcf = _build_vcard_for_person(person)
+    safe_name = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in person.full_name).strip("_") or f"kontakt_{person.pk}"
+    resp = HttpResponse(vcf.encode("utf-8"), content_type="text/vcard; charset=utf-8")
+    resp["Content-Disposition"] = f'attachment; filename="{safe_name[:60]}.vcf"'
+    return resp
+
+
+@login_required
+def persons_bulk_vcard_view(request):
+    solo = DomainModuleSettings.get_solo()
+    if not solo.is_module_enabled("persons") or get_module_access(request.user, "persons") == "none":
+        return HttpResponseForbidden("Kein Zugriff auf Modul Personen.")
+    qs = Person.objects.prefetch_related("addresses").order_by("last_name", "first_name", "company", "id")
+    raw_ids = (request.GET.get("ids") or "").strip()
+    if raw_ids:
+        ids = [int(x) for x in raw_ids.split(",") if x.strip().isdigit()]
+        if ids:
+            qs = qs.filter(pk__in=ids)
+    chunks = [_build_vcard_for_person(p) for p in qs[:500]]
+    resp = HttpResponse("".join(chunks).encode("utf-8"), content_type="text/vcard; charset=utf-8")
+    resp["Content-Disposition"] = 'attachment; filename="kontakte.vcf"'
+    return resp
 
 
 @login_required

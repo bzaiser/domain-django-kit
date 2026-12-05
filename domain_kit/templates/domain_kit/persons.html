@@ -1,18 +1,44 @@
 {% extends "design_studio/layouts/base.html" %}
 {% load i18n %}
 
-{% block title %}Personen & Adressen{% endblock %}
+{% block title %}Personen &amp; Adressen{% endblock %}
 
 {% block content %}
+<style>
+.dk-az-bar { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.dk-az-btn {
+    min-width: 28px; height: 28px; padding: 0 0.45rem;
+    font-size: 0.76rem; font-weight: 600; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    text-decoration: none; border: 1px solid var(--bs-border-color);
+    color: var(--bs-body-color); background: var(--bs-body-bg);
+    transition: all 0.14s ease;
+}
+.dk-az-btn:hover { border-color: var(--app-primary, #0d6efd); color: var(--app-primary, #0d6efd); }
+.dk-az-btn.active { background: var(--app-primary, #0d6efd); color: #fff; border-color: var(--app-primary, #0d6efd); }
+.dk-contact-row { cursor: pointer; }
+.dk-contact-row:hover { background: color-mix(in srgb, var(--app-primary, #0d6efd) 5%, transparent); }
+.dk-soft-pill {
+    font-size: 0.72rem; font-weight: 600; padding: 0.2rem 0.55rem; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap;
+}
+.dk-bulk-bar {
+    position: sticky; bottom: 1rem; z-index: 1030;
+    background: var(--app-card-bg, var(--bs-body-bg));
+    border: 1px solid color-mix(in srgb, var(--app-primary, #0d6efd) 35%, var(--bs-border-color));
+    box-shadow: 0 10px 28px rgba(0,0,0,0.18);
+}
+</style>
+
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
-        <h3 class="fw-bold mb-0"><i class="bi bi-people me-2"></i>Personen, Rollen & Adressen</h3>
-        <div class="text-muted small">Stammdaten, Zuständigkeiten, Standorte und verknüpfte Dokumente</div>
+        <h3 class="fw-bold mb-0"><i class="bi bi-people me-2 text-primary"></i>Kontakte, Rollen &amp; Adressen</h3>
+        <div class="text-muted small">Personen, Organisationen, Zuständigkeiten, Standorte und verknüpfte Dokumente</div>
     </div>
     {% if can_write %}
     <div class="d-flex flex-wrap gap-2">
         <button class="btn btn-sm btn-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#personCreateModal">
-            <i class="bi bi-person-plus me-1"></i> Neue Person
+            <i class="bi bi-person-plus me-1"></i> Neuer Kontakt
         </button>
         {% if mod_map.addresses.can_write %}
         <button class="btn btn-sm btn-outline-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#addressCreateModal">
@@ -32,13 +58,13 @@
 <ul class="nav nav-tabs ds-tabs">
     <li class="nav-item">
         <a class="nav-link {% if active_tab == 'persons' %}active{% endif %}" href="?tab=persons">
-            <i class="bi bi-people me-1"></i> 1. Personen & Rollen ({{ kpi_persons_total }})
+            <i class="bi bi-people me-1"></i> 1. Kontakte &amp; Rollen ({{ kpi_persons_total }})
         </a>
     </li>
     {% if mod_map.addresses.can_read %}
     <li class="nav-item">
         <a class="nav-link {% if active_tab == 'addresses' %}active{% endif %}" href="?tab=addresses">
-            <i class="bi bi-geo-alt me-1"></i> 2. Adressen ({{ kpi_addresses_total }})
+            <i class="bi bi-geo-alt me-1"></i> 2. Adressen &amp; Standorte ({{ kpi_addresses_total }})
         </a>
     </li>
     {% endif %}
@@ -55,140 +81,420 @@
 {% if active_tab == 'persons' %}
 <div class="kpi-bento-grid mb-4">
     {% url 'domain_kit:settings' as kpi_roles_url %}
-    {% include "design_studio/components/kpi_card.html" with kpi_id="persons.total" title="Personen gesamt" value=kpi_persons_total unit="Pers." icon="bi-people" size="sm" state=1 target_tab="#persons-list-card" %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="persons.total" title="Kontakte gesamt" value=kpi_persons_total unit="Kont." icon="bi-people" size="sm" state=1 target_tab="#persons-list-card" %}
     {% include "design_studio/components/kpi_card.html" with kpi_id="persons.roles" title="Verfügbare Rollen" value=kpi_roles_total unit="Rollen" icon="bi-person-badge" size="sm" state=2 target_url=kpi_roles_url %}
     {% include "design_studio/components/kpi_card.html" with kpi_id="persons.addresses" title="Adressen" value=kpi_addresses_total unit="Orte" icon="bi-geo-alt" size="sm" state=3 target_url="?tab=addresses" %}
     {% include "design_studio/components/kpi_card.html" with kpi_id="persons.documents" title="Dokumente" value=kpi_docs_total unit="Dok." icon="bi-folder2-open" size="sm" state=4 target_url="?tab=documents" %}
 </div>
 
-<div class="card shadow-sm" id="persons-list-card">
-    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span><i class="bi bi-table me-1"></i> Personen &amp; Rollen</span>
-        <form method="get" class="d-flex flex-wrap align-items-center gap-2">
+{# Filter-Toolbar & A-Z-Index #}
+<div class="card shadow-sm mb-3" id="persons-list-card">
+    <div class="card-body p-3 d-flex flex-column gap-2">
+        <form method="get" class="row g-2 align-items-center">
             <input type="hidden" name="tab" value="persons">
-            <input type="search" name="q" value="{{ q|default:'' }}" placeholder="Suchen..." class="form-control form-control-sm" style="width: 150px;">
-            <select name="category" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
-                <option value="">Alle Personengruppen</option>
-                {% for c in person_categories %}<option value="{{ c.id }}" {% if category_filter == c.id|stringformat:'s' %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-            </select>
-            <select name="status" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
-                <option value="">Alle Status</option>
-                {% for s in person_statuses %}<option value="{{ s.id }}" {% if status_filter == s.id|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
-            </select>
-            <div class="btn-group btn-group-sm">
-                <button type="submit" name="export" value="csv" class="btn btn-outline-secondary" title="CSV Export"><i class="bi bi-filetype-csv"></i></button>
-                <button type="submit" name="export" value="json" class="btn btn-outline-secondary" title="JSON Export"><i class="bi bi-filetype-json"></i></button>
+            <input type="hidden" name="view" value="{{ view_mode }}">
+            {% if letter_filter %}<input type="hidden" name="letter" value="{{ letter_filter }}">{% endif %}
+            <div class="col-12 col-md-4 col-xl-3">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-transparent"><i class="bi bi-search text-muted"></i></span>
+                    <input type="search" name="q" value="{{ q|default:'' }}" placeholder="Name, Firma, Mail, Tel, Ort…" class="form-control">
+                </div>
             </div>
-            {% if category_filter or status_filter or q %}
-            <a href="?tab=persons" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2">Reset</a>
-            {% endif %}
+            <div class="col-6 col-md-4 col-xl-2">
+                <select name="contact_type" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Alle Typen</option>
+                    <option value="person" {% if contact_type_filter == 'person' %}selected{% endif %}>Nur Personen</option>
+                    <option value="organization" {% if contact_type_filter == 'organization' %}selected{% endif %}>Nur Organisationen</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <select name="category" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Alle Gruppen</option>
+                    {% for c in person_categories %}<option value="{{ c.id }}" {% if category_filter == c.id|stringformat:'s' %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <select name="role" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Alle Rollen</option>
+                    {% for r in roles %}<option value="{{ r.id }}" {% if role_filter == r.id|stringformat:'s' %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-4 col-xl-1">
+                <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Status</option>
+                    {% for s in person_statuses %}<option value="{{ s.id }}" {% if status_filter == s.id|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-4 col-xl-2 d-flex justify-content-end gap-1 flex-wrap">
+                <select name="visibility" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()" title="Sichtbarkeit">
+                    <option value="">Sichtbarkeit</option>
+                    <option value="public" {% if visibility_filter == 'public' %}selected{% endif %}>Öffentlich</option>
+                    <option value="internal" {% if visibility_filter == 'internal' %}selected{% endif %}>Intern</option>
+                </select>
+                <select name="sort" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()" title="Sortierung">
+                    <option value="name" {% if sort_by == 'name' %}selected{% endif %}>A–Z</option>
+                    <option value="company" {% if sort_by == 'company' %}selected{% endif %}>Firma</option>
+                    <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Neueste</option>
+                </select>
+            </div>
         </form>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-1 border-top">
+            <div class="dk-az-bar">
+                <a href="?tab=persons&view={{ view_mode }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if visibility_filter %}&visibility={{ visibility_filter }}{% endif %}{% if contact_type_filter %}&contact_type={{ contact_type_filter }}{% endif %}&sort={{ sort_by }}"
+                   class="dk-az-btn {% if not letter_filter %}active{% endif %}">Alle</a>
+                {% for ch in available_letters %}
+                <a href="?tab=persons&view={{ view_mode }}&letter={{ ch }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if visibility_filter %}&visibility={{ visibility_filter }}{% endif %}{% if contact_type_filter %}&contact_type={{ contact_type_filter }}{% endif %}&sort={{ sort_by }}"
+                   class="dk-az-btn {% if letter_filter == ch %}active{% endif %}">{{ ch }}</a>
+                {% endfor %}
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Ansicht">
+                    <a href="?tab=persons&view=list{% if q %}&q={{ q|urlencode }}{% endif %}{% if letter_filter %}&letter={{ letter_filter }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if visibility_filter %}&visibility={{ visibility_filter }}{% endif %}{% if contact_type_filter %}&contact_type={{ contact_type_filter }}{% endif %}&sort={{ sort_by }}"
+                       class="btn {% if view_mode == 'list' %}btn-primary{% else %}btn-outline-secondary{% endif %}" title="Listenansicht"><i class="bi bi-list-ul"></i></a>
+                    <a href="?tab=persons&view=cards{% if q %}&q={{ q|urlencode }}{% endif %}{% if letter_filter %}&letter={{ letter_filter }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}{% if visibility_filter %}&visibility={{ visibility_filter }}{% endif %}{% if contact_type_filter %}&contact_type={{ contact_type_filter }}{% endif %}&sort={{ sort_by }}"
+                       class="btn {% if view_mode == 'cards' %}btn-primary{% else %}btn-outline-secondary{% endif %}" title="Visitenkarten"><i class="bi bi-grid-3x3-gap"></i></a>
+                </div>
+                <div class="btn-group btn-group-sm">
+                    <a href="?tab=persons&export=csv{% if q %}&q={{ q|urlencode }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}" class="btn btn-outline-secondary" title="CSV Export"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+                    <a href="{% url 'domain_kit:persons_bulk_vcard' %}" class="btn btn-outline-secondary" title="Alle als vCard (.vcf) exportieren"><i class="bi bi-person-vcard me-1"></i>vCard</a>
+                </div>
+            </div>
+        </div>
     </div>
+</div>
+
+{% if view_mode == 'cards' %}
+{# Visitenkarten-Grid #}
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 mb-4">
+    {% for p in persons %}
+    <div class="col">
+        <div class="card shadow-sm h-100 border dk-contact-card">
+            <div class="card-body p-3 d-flex flex-column gap-2">
+                <div class="d-flex align-items-start gap-3">
+                    <input type="checkbox" class="form-check-input mt-2 dk-bulk-chk" value="{{ p.id }}" data-email="{{ p.email|default:'' }}" aria-label="Auswählen">
+                    {% if p.photo %}
+                    <img src="{% url 'domain_kit:person_photo' p.id %}" alt="{{ p.full_name }}" class="rounded-circle object-fit-cover flex-shrink-0 border" style="width: 46px; height: 46px; cursor: pointer;" onclick="dkOpenPersonDrawer({{ p.id }})">
+                    {% else %}
+                    <span class="rounded-circle d-inline-flex align-items-center justify-content-center fw-bold flex-shrink-0 border {% if p.contact_type == 'organization' %}bg-info-subtle text-info-emphasis{% else %}bg-primary-subtle text-primary{% endif %}" style="width: 46px; height: 46px; cursor: pointer;" onclick="dkOpenPersonDrawer({{ p.id }})">
+                        {% if p.contact_type == 'organization' %}<i class="bi bi-building"></i>{% else %}{{ p.initials }}{% endif %}
+                    </span>
+                    {% endif %}
+                    <div class="min-w-0 flex-grow-1" style="cursor: pointer;" onclick="dkOpenPersonDrawer({{ p.id }})">
+                        <div class="d-flex align-items-center gap-1">
+                            <span class="fw-bold text-truncate">{{ p.full_name }}</span>
+                            {% if p.is_public %}<span class="rounded-circle bg-success d-inline-block flex-shrink-0" style="width: 7px; height: 7px;" title="Öffentlich"></span>{% endif %}
+                            {% if p.user %}<i class="bi bi-person-check text-primary small flex-shrink-0" title="Login: @{{ p.user.username }}"></i>{% endif %}
+                        </div>
+                        {% if p.job_title or p.company %}
+                        <div class="small text-muted text-truncate">
+                            {% if p.job_title %}{{ p.job_title }}{% endif %}{% if p.job_title and p.company and p.contact_type != 'organization' %} · {% endif %}{% if p.company and p.contact_type != 'organization' %}{{ p.company }}{% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-1">
+                    {% if p.category %}
+                    <span class="dk-soft-pill border" style="background: color-mix(in srgb, {{ p.category.badge_bg }} 16%, transparent); color: var(--bs-body-color); border-color: color-mix(in srgb, {{ p.category.badge_bg }} 40%, transparent) !important;">
+                        <span class="rounded-circle d-inline-block" style="width: 7px; height: 7px; background: {{ p.category.badge_bg }};"></span>{{ p.category.name }}
+                    </span>
+                    {% endif %}
+                    {% for r in p.roles.all|slice:":2" %}
+                    {% if not p.category or r.name != p.category.name %}
+                    <span class="dk-soft-pill bg-body-tertiary text-body border">{{ r.name }}</span>
+                    {% endif %}
+                    {% endfor %}
+                    {% if p.roles.all|length > 2 %}<span class="dk-soft-pill bg-body-tertiary text-muted border">+{{ p.roles.all|length|add:"-2" }}</span>{% endif %}
+                </div>
+
+                <div class="small d-flex flex-column gap-1 text-muted mt-auto pt-2 border-top">
+                    {% if p.email %}<div class="text-truncate"><i class="bi bi-envelope me-1"></i><a href="mailto:{{ p.email }}" class="text-decoration-none text-reset">{{ p.email }}</a></div>{% endif %}
+                    {% if p.mobile or p.phone %}<div class="text-truncate"><i class="bi bi-telephone me-1"></i><a href="tel:{{ p.mobile|default:p.phone }}" class="text-decoration-none text-reset">{{ p.mobile|default:p.phone }}</a></div>{% endif %}
+                    {% with pa=p.primary_address %}{% if pa %}<div class="text-truncate"><i class="bi bi-geo-alt me-1"></i>{{ pa.postal_code }} {{ pa.city }}</div>{% endif %}{% endwith %}
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center gap-1 pt-2 border-top">
+                    <div class="small d-flex align-items-center gap-1 text-muted">
+                        {% if p.status %}
+                        <span class="rounded-circle d-inline-block" style="width: 7px; height: 7px; background: {{ p.status.badge_bg|default:'var(--bs-success)' }};"></span>
+                        <span>{{ p.status.name }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex gap-1">
+                        <a href="{% url 'domain_kit:person_vcard' p.id %}" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2" title="vCard"><i class="bi bi-person-vcard"></i></a>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-3" onclick="dkOpenPersonDrawer({{ p.id }})">Details</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12"><div class="card shadow-sm p-4 text-center text-muted">Keine Kontakte für die aktuellen Filter gefunden.</div></div>
+    {% endfor %}
+</div>
+{% else %}
+{# Ruhige 5-Spalten-Tabelle #}
+<div class="card shadow-sm mb-4">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead>
                 <tr>
-                    <th>Name</th>
-                    <th>Personengruppe <i class="bi bi-info-circle text-muted ms-1" title="Wer ist diese Person? (z. B. Mitglied, Externer — für Listen-Filter &amp; Webseite)"></i></th>
-                    <th>Rollen / Tätigkeiten <i class="bi bi-info-circle text-muted ms-1" title="Aufgabe / Funktion in der Organisation (z. B. Leitung, Ansprechpartner — steuert keine App-Rechte)"></i></th>
-                    <th>Status</th>
-                    <th>Verantwortlich</th>
+                    <th style="width: 36px;"><input type="checkbox" class="form-check-input" id="dkBulkSelectAll" aria-label="Alle auswählen"></th>
                     <th>Kontakt</th>
-                    <th class="text-end">Aktionen</th>
+                    <th>Gruppe &amp; Rollen</th>
+                    <th>Direktkontakt &amp; Ort</th>
+                    <th>Status &amp; Betreuung</th>
+                    <th class="text-end text-nowrap">Aktionen</th>
                 </tr>
             </thead>
             <tbody>
                 {% for p in persons %}
-                <tr>
+                <tr class="dk-contact-row" onclick="if(!event.target.closest('a,button,input,.dropdown')) dkOpenPersonDrawer({{ p.id }});">
+                    <td><input type="checkbox" class="form-check-input dk-bulk-chk" value="{{ p.id }}" data-email="{{ p.email|default:'' }}" aria-label="Auswählen"></td>
                     <td>
                         <div class="d-flex align-items-center gap-2">
                             {% if p.photo %}
-                            <img src="{% url 'domain_kit:person_photo' p.id %}" alt="{{ p.full_name }}" class="rounded-circle object-fit-cover" style="width: 34px; height: 34px;">
+                            <img src="{% url 'domain_kit:person_photo' p.id %}" alt="{{ p.full_name }}" class="rounded-circle object-fit-cover flex-shrink-0 border" style="width: 38px; height: 38px;">
                             {% else %}
-                            <span class="rounded-circle bg-primary bg-opacity-10 text-primary fw-bold d-inline-flex align-items-center justify-content-center" style="width: 34px; height: 34px; font-size: 0.78rem;">{{ p.first_name|slice:":1"|upper }}{{ p.last_name|slice:":1"|upper }}</span>
+                            <span class="rounded-circle d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0 border {% if p.contact_type == 'organization' %}bg-info-subtle text-info-emphasis{% else %}bg-primary-subtle text-primary{% endif %}" style="width: 38px; height: 38px; font-size: 0.82rem;">
+                                {% if p.contact_type == 'organization' %}<i class="bi bi-building"></i>{% else %}{{ p.initials }}{% endif %}
+                            </span>
                             {% endif %}
-                            <div>
-                                <div class="fw-semibold">{% if p.title_prefix %}{{ p.title_prefix }} {% endif %}{{ p.full_name }}</div>
-                                {% if p.company or p.job_title %}<div class="small text-muted">{{ p.job_title }}{% if p.job_title and p.company %} · {% endif %}{{ p.company }}</div>{% endif %}
+                            <div class="min-w-0">
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="fw-semibold text-truncate">{{ p.full_name }}</span>
+                                    {% if p.contact_type == 'organization' %}<span class="badge bg-info-subtle text-info-emphasis border rounded-pill" style="font-size: 0.64rem;">Org</span>{% endif %}
+                                    {% if p.is_public %}<span class="rounded-circle bg-success d-inline-block flex-shrink-0" style="width: 7px; height: 7px;" title="Öffentlich auf der Webseite"></span>{% endif %}
+                                    {% if p.user %}<i class="bi bi-person-check text-primary small flex-shrink-0" title="Benutzerkonto: @{{ p.user.username }}"></i>{% endif %}
+                                </div>
+                                {% if p.job_title or p.company and p.contact_type != 'organization' %}
+                                <div class="text-muted text-truncate" style="font-size: 0.78rem; max-width: 260px;">
+                                    {% if p.job_title %}{{ p.job_title }}{% endif %}{% if p.job_title and p.company and p.contact_type != 'organization' %} · {% endif %}{% if p.company and p.contact_type != 'organization' %}{{ p.company }}{% endif %}
+                                </div>
+                                {% endif %}
                             </div>
                         </div>
                     </td>
                     <td>
-                        {% if p.category %}
-                        <span class="badge" style="{{ p.category.badge_style }}">{{ p.category.name }}</span>
-                        {% else %}—{% endif %}
+                        <div class="d-flex flex-wrap align-items-center gap-1">
+                            {% if p.category %}
+                            <span class="dk-soft-pill border" style="background: color-mix(in srgb, {{ p.category.badge_bg }} 16%, transparent); color: var(--bs-body-color); border-color: color-mix(in srgb, {{ p.category.badge_bg }} 40%, transparent) !important;">
+                                <span class="rounded-circle d-inline-block" style="width: 7px; height: 7px; background: {{ p.category.badge_bg }};"></span>{{ p.category.name }}
+                            </span>
+                            {% endif %}
+                            {% for r in p.roles.all|slice:":2" %}
+                            {% if not p.category or r.name != p.category.name %}
+                            <span class="dk-soft-pill bg-body-tertiary text-body border">{{ r.name }}</span>
+                            {% endif %}
+                            {% endfor %}
+                            {% if p.roles.all|length > 2 %}
+                            <span class="dk-soft-pill bg-body-tertiary text-muted border" title="{% for r in p.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% endfor %}">+{{ p.roles.all|length|add:"-2" }}</span>
+                            {% endif %}
+                            {% if not p.category and not p.roles.all %}<span class="text-muted small">—</span>{% endif %}
+                        </div>
                     </td>
-                    <td>
-                        {% for r in p.roles.all %}
-                        <span class="badge me-1" style="{{ r.badge_style }}">{{ r.name }}</span>
-                        {% empty %}—{% endfor %}
+                    <td class="small">
+                        {% if p.email %}
+                        <div class="d-flex align-items-center gap-1">
+                            <a href="mailto:{{ p.email }}" class="text-decoration-none text-truncate" style="max-width: 210px;">{{ p.email }}</a>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-muted" title="E-Mail kopieren" onclick="dkCopyText('{{ p.email|escapejs }}', this)"><i class="bi bi-clipboard" style="font-size: 0.72rem;"></i></button>
+                        </div>
+                        {% endif %}
+                        {% if p.mobile or p.phone %}
+                        <div class="text-muted"><a href="tel:{{ p.mobile|default:p.phone }}" class="text-decoration-none text-reset"><i class="bi bi-telephone me-1"></i>{{ p.mobile|default:p.phone }}</a></div>
+                        {% endif %}
+                        {% with pa=p.primary_address %}
+                        {% if pa %}
+                        <div class="text-muted" style="font-size: 0.76rem;"><i class="bi bi-geo-alt me-1"></i>{{ pa.postal_code }} {{ pa.city }}</div>
+                        {% endif %}
+                        {% endwith %}
+                        {% if not p.email and not p.mobile and not p.phone and not p.primary_address %}<span class="text-muted">—</span>{% endif %}
                     </td>
-                    <td>
+                    <td class="small">
                         {% if p.status %}
-                        <span class="badge" style="{{ p.status.badge_style }}">{{ p.status.name }}</span>
+                        <div class="d-flex align-items-center gap-1 fw-medium">
+                            <span class="rounded-circle d-inline-block" style="width: 8px; height: 8px; background: {{ p.status.badge_bg|default:'var(--bs-success)' }};"></span>
+                            <span>{{ p.status.name }}</span>
+                        </div>
                         {% endif %}
-                        {% if p.is_public %}
-                        <span class="badge text-bg-success" title="Auf öffentlicher Webseite sichtbar"><i class="bi bi-globe2 me-1"></i>Online</span>
-                        {% else %}
-                        <span class="badge bg-body-secondary text-body-secondary border" title="Nur intern sichtbar"><i class="bi bi-lock me-1"></i>Intern</span>
+                        {% if p.responsible_person %}
+                        <div class="text-muted" style="font-size: 0.76rem;">Betreuer: {{ p.responsible_person.full_name }}</div>
                         {% endif %}
                     </td>
-                    <td>{{ p.responsible_person.full_name|default:"—" }}</td>
-                    <td class="small">{{ p.email|default:p.phone|default:"—" }}</td>
-                    <td class="text-end">
-                        <button class="btn btn-sm btn-outline-secondary rounded-pill" data-bs-toggle="modal" data-bs-target="#personViewModal-{{ p.id }}">
-                            <i class="bi bi-eye"></i>
-                        </button>
-                        {% if can_write %}
-                        <button class="btn btn-sm btn-outline-primary rounded-pill" data-bs-toggle="modal" data-bs-target="#personEditModal-{{ p.id }}">
-                            <i class="bi bi-pencil"></i>
-                        </button>
-                        <form method="post" class="d-inline">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="delete_person">
-                            <input type="hidden" name="pk" value="{{ p.id }}">
-                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill"><i class="bi bi-trash"></i></button>
-                        </form>
-                        {% endif %}
+                    <td class="text-end text-nowrap">
+                        <div class="d-inline-flex align-items-center gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1" onclick="dkOpenPersonDrawer({{ p.id }})">Details</button>
+                            <div class="dropdown d-inline-block">
+                                <button class="btn btn-sm btn-outline-secondary rounded-circle" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="width: 30px; height: 30px; padding: 0;" title="Weitere Aktionen">
+                                    <i class="bi bi-three-dots-vertical"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                                    {% if can_write %}
+                                    <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#personEditModal-{{ p.id }}"><i class="bi bi-pencil me-2"></i>Bearbeiten</button></li>
+                                    {% if mod_map.contracts.can_write %}
+                                    <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#personContractModal-{{ p.id }}"><i class="bi bi-file-earmark-plus me-2"></i>Vertrag hinzufügen</button></li>
+                                    {% endif %}
+                                    {% endif %}
+                                    <li><a class="dropdown-item" href="{% url 'domain_kit:person_vcard' p.id %}"><i class="bi bi-person-vcard me-2"></i>vCard (.vcf) laden</a></li>
+                                    {% if p.email %}
+                                    <li><a class="dropdown-item" href="mailto:{{ p.email }}"><i class="bi bi-envelope me-2"></i>E-Mail senden</a></li>
+                                    {% endif %}
+                                    {% if can_write %}
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li>
+                                        <form method="post" onsubmit="return confirm('Kontakt „{{ p.full_name|escapejs }}“ wirklich löschen?');">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="delete_person">
+                                            <input type="hidden" name="pk" value="{{ p.id }}">
+                                            <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Löschen</button>
+                                        </form>
+                                    </li>
+                                    {% endif %}
+                                </ul>
+                            </div>
+                        </div>
                     </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="7" class="text-center text-muted py-4">Noch keine Personen angelegt.</td></tr>
+                <tr><td colspan="6" class="text-center text-muted py-4">Keine Kontakte für die aktuellen Filter gefunden.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+    </div>
+</div>
+{% endif %}
+
+{# Floating Bulk-Aktionsleiste #}
+<div id="dkBulkBar" class="dk-bulk-bar rounded-4 p-2 px-3 d-none align-items-center justify-content-between flex-wrap gap-2 mb-3">
+    <div class="small fw-semibold"><span id="dkBulkCount" class="badge text-bg-primary rounded-pill me-1">0</span> Kontakte ausgewählt</div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="dkCopySelectedEmails(this)"><i class="bi bi-envelope-at me-1"></i>E-Mails kopieren (BCC)</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="dkExportSelectedVcards()"><i class="bi bi-person-vcard me-1"></i>Auswahl als vCard</button>
+        <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none" onclick="dkClearBulkSelection()">Abbrechen</button>
     </div>
 </div>
 
 {% elif active_tab == 'addresses' %}
 <div class="kpi-bento-grid mb-4">
     {% include "design_studio/components/kpi_card.html" with kpi_id="addresses.total" title="Adressen gesamt" value=kpi_addresses_total unit="Orte" icon="bi-geo-alt" size="sm" state=3 target_tab="#addresses-list-card" %}
-    {% include "design_studio/components/kpi_card.html" with kpi_id="addresses.persons" title="Verknüpfte Personen" value=kpi_persons_total unit="Pers." icon="bi-people" size="sm" state=1 target_url="?tab=persons" %}
+    {% include "design_studio/components/kpi_card.html" with kpi_id="addresses.persons" title="Verknüpfte Kontakte" value=kpi_persons_total unit="Kont." icon="bi-people" size="sm" state=1 target_url="?tab=persons" %}
 </div>
-<div class="card shadow-sm" id="addresses-list-card">
-    <div class="card-header"><i class="bi bi-geo-alt me-1"></i> Adressen & Standorte</div>
+
+<div class="card shadow-sm mb-3" id="addresses-list-card">
+    <div class="card-body p-3">
+        <form method="get" class="row g-2 align-items-center">
+            <input type="hidden" name="tab" value="addresses">
+            <input type="hidden" name="addr_view" value="{{ addr_view }}">
+            <div class="col-12 col-md-4">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-transparent"><i class="bi bi-search text-muted"></i></span>
+                    <input type="search" name="addr_q" value="{{ addr_q|default:'' }}" placeholder="Straße, PLZ, Ort, Bezeichnung, Kontakt…" class="form-control">
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <select name="addr_category" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Alle Adresstypen</option>
+                    {% for c in address_categories %}<option value="{{ c.id }}" {% if addr_category == c.id|stringformat:'s' %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" name="addr_standalone" value="1" id="addrStandaloneChk" {% if addr_standalone %}checked{% endif %} onchange="this.form.submit()">
+                    <label class="form-check-label small" for="addrStandaloneChk">Nur Standorte ohne Person</label>
+                </div>
+            </div>
+            <div class="col-12 col-md-2 text-end">
+                <div class="btn-group btn-group-sm">
+                    <a href="?tab=addresses&addr_view=cards{% if addr_q %}&addr_q={{ addr_q|urlencode }}{% endif %}{% if addr_category %}&addr_category={{ addr_category }}{% endif %}{% if addr_standalone %}&addr_standalone=1{% endif %}" class="btn {% if addr_view == 'cards' %}btn-primary{% else %}btn-outline-secondary{% endif %}" title="Karten"><i class="bi bi-grid"></i></a>
+                    <a href="?tab=addresses&addr_view=table{% if addr_q %}&addr_q={{ addr_q|urlencode }}{% endif %}{% if addr_category %}&addr_category={{ addr_category }}{% endif %}{% if addr_standalone %}&addr_standalone=1{% endif %}" class="btn {% if addr_view == 'table' %}btn-primary{% else %}btn-outline-secondary{% endif %}" title="Tabelle"><i class="bi bi-list-ul"></i></a>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if addr_view == 'cards' %}
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+    {% for a in addresses %}
+    <div class="col">
+        <div class="card shadow-sm h-100 border">
+            <div class="card-body p-3 d-flex flex-column gap-2">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                        <span class="fw-bold">{{ a.label }}</span>
+                        {% if a.is_primary %}<span class="badge bg-warning-subtle text-warning-emphasis border rounded-pill">Primär</span>{% endif %}
+                        {% if a.category %}<span class="badge bg-body-secondary text-body border rounded-pill">{{ a.category.name }}</span>{% endif %}
+                    </div>
+                    <div class="d-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" title="Postanschrift kopieren"
+                                onclick="dkCopyText('{% if a.person %}{{ a.person.full_name|escapejs }}\n{% endif %}{{ a.street|escapejs }}{% if a.address_addition %}\n{{ a.address_addition|escapejs }}{% endif %}\n{{ a.postal_code|escapejs }} {{ a.city|escapejs }}', this)">
+                            <i class="bi bi-clipboard"></i>
+                        </button>
+                        <a href="https://www.openstreetmap.org/search?query={{ a.street|urlencode }}%20{{ a.postal_code|urlencode }}%20{{ a.city|urlencode }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" title="OpenStreetMap">
+                            <i class="bi bi-map"></i>
+                        </a>
+                    </div>
+                </div>
+                <div class="small">
+                    {{ a.street }}{% if a.address_addition %}, {{ a.address_addition }}{% endif %}<br>
+                    <strong>{{ a.postal_code }} {{ a.city }}</strong>{% if a.country and a.country != 'Deutschland' %} · {{ a.country }}{% endif %}
+                </div>
+                {% if a.person %}
+                <div class="small">
+                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="dkOpenPersonDrawer({{ a.person.id }})">
+                        <i class="bi bi-person me-1"></i>{{ a.person.full_name }}
+                    </button>
+                </div>
+                {% else %}
+                <div class="small text-muted"><i class="bi bi-pin-map me-1"></i>Eigenständiger Standort</div>
+                {% endif %}
+                {% if a.phone or a.email %}
+                <div class="small text-muted">
+                    {% if a.phone %}<i class="bi bi-telephone me-1"></i>{{ a.phone }}{% endif %}
+                    {% if a.phone and a.email %} · {% endif %}
+                    {% if a.email %}<i class="bi bi-envelope me-1"></i>{{ a.email }}{% endif %}
+                </div>
+                {% endif %}
+                {% if can_write and mod_map.addresses.can_write %}
+                <div class="d-flex justify-content-end gap-1 mt-auto pt-2 border-top">
+                    <button class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2" data-bs-toggle="modal" data-bs-target="#addressEditModal-{{ a.id }}"><i class="bi bi-pencil me-1"></i>Bearbeiten</button>
+                    <form method="post" class="d-inline" onsubmit="return confirm('Adresse wirklich löschen?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_address">
+                        <input type="hidden" name="pk" value="{{ a.id }}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2"><i class="bi bi-trash"></i></button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12"><div class="card shadow-sm p-4 text-center text-muted">Noch keine Adressen angelegt.</div></div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card shadow-sm">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead>
-                <tr><th>Bezeichnung</th><th>Person</th><th>Straße</th><th>PLZ / Ort</th><th>Kategorie</th><th class="text-end">Aktionen</th></tr>
+                <tr><th>Bezeichnung</th><th>Kontakt</th><th>Straße</th><th>PLZ / Ort</th><th>Typ</th><th class="text-end">Aktionen</th></tr>
             </thead>
             <tbody>
                 {% for a in addresses %}
                 <tr>
-                    <td class="fw-semibold">{{ a.label }}</td>
-                    <td>{{ a.person.full_name|default:"—" }}</td>
+                    <td class="fw-semibold">{{ a.label }}{% if a.is_primary %} <i class="bi bi-star-fill text-warning small" title="Primär"></i>{% endif %}</td>
+                    <td>{% if a.person %}<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="dkOpenPersonDrawer({{ a.person.id }})">{{ a.person.full_name }}</button>{% else %}<span class="text-muted">Standort</span>{% endif %}</td>
                     <td>{{ a.street }}</td>
-                    <td>{{ a.postal_code }} {{ a.city }} ({{ a.country }})</td>
+                    <td>{{ a.postal_code }} {{ a.city }}</td>
                     <td>{{ a.category.name|default:"—" }}</td>
                     <td class="text-end text-nowrap">
-                        <button class="btn btn-sm btn-outline-secondary rounded-pill" data-bs-toggle="modal" data-bs-target="#addressViewModal-{{ a.id }}" title="Ansehen">
-                            <i class="bi bi-eye"></i>
-                        </button>
-                        {% if can_write %}
-                        <button class="btn btn-sm btn-outline-primary rounded-pill" data-bs-toggle="modal" data-bs-target="#addressEditModal-{{ a.id }}" title="Bearbeiten">
-                            <i class="bi bi-pencil"></i>
-                        </button>
-                        <form method="post" class="d-inline">
+                        <a href="https://www.openstreetmap.org/search?query={{ a.street|urlencode }}%20{{ a.postal_code|urlencode }}%20{{ a.city|urlencode }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary rounded-pill" title="Karte"><i class="bi bi-map"></i></a>
+                        {% if can_write and mod_map.addresses.can_write %}
+                        <button class="btn btn-sm btn-outline-primary rounded-pill" data-bs-toggle="modal" data-bs-target="#addressEditModal-{{ a.id }}" title="Bearbeiten"><i class="bi bi-pencil"></i></button>
+                        <form method="post" class="d-inline" onsubmit="return confirm('Adresse wirklich löschen?');">
                             {% csrf_token %}
                             <input type="hidden" name="action" value="delete_address">
                             <input type="hidden" name="pk" value="{{ a.id }}">
@@ -204,6 +510,7 @@
         </table>
     </div>
 </div>
+{% endif %}
 
 {% elif active_tab == 'documents' %}
 <div class="kpi-bento-grid mb-4">
@@ -214,7 +521,7 @@
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead>
-                <tr><th>Titel</th><th>Person</th><th>Kategorie</th><th>Status</th><th>Betrag</th><th>Datum</th><th class="text-end">Aktionen</th></tr>
+                <tr><th>Titel</th><th>Kontakt</th><th>Kategorie</th><th>Status</th><th>Betrag</th><th>Datum</th><th class="text-end">Aktionen</th></tr>
             </thead>
             <tbody>
                 {% for d in person_docs %}
@@ -242,7 +549,7 @@
                         <a href="{% url 'domain_kit:document_download' d.id %}" class="btn btn-sm btn-outline-primary rounded-pill" title="Herunterladen"><i class="bi bi-download"></i></a>
                         {% endif %}
                         {% if can_write %}
-                        <form method="post" class="d-inline">
+                        <form method="post" class="d-inline" onsubmit="return confirm('Dokument wirklich löschen?');">
                             {% csrf_token %}
                             <input type="hidden" name="action" value="delete_doc">
                             <input type="hidden" name="pk" value="{{ d.id }}">
@@ -261,459 +568,235 @@
 {% endif %}
 </div>
 
-{% for p in persons %}
-<!-- Person View Modal -->
-<div class="modal fade" id="personViewModal-{{ p.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">{% if p.title_prefix %}{{ p.title_prefix }} {% endif %}{{ p.full_name }}</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body small">
-                <div class="d-flex flex-wrap align-items-center gap-3 mb-3 pb-3 border-bottom">
-                    {% if p.photo %}
-                    <img src="{% url 'domain_kit:person_photo' p.id %}" alt="{{ p.full_name }}" class="rounded-circle object-fit-cover shadow-sm" style="width: 72px; height: 72px;">
-                    {% else %}
-                    <span class="rounded-circle bg-primary bg-opacity-10 text-primary fw-bold d-inline-flex align-items-center justify-content-center fs-4" style="width: 72px; height: 72px;">{{ p.first_name|slice:":1"|upper }}{{ p.last_name|slice:":1"|upper }}</span>
-                    {% endif %}
-                    <div>
-                        <div class="fs-5 fw-bold">{{ p.salutation }} {% if p.title_prefix %}{{ p.title_prefix }} {% endif %}{{ p.full_name }}</div>
-                        <div class="text-muted">{{ p.job_title|default:"" }}{% if p.job_title and p.company %} · {% endif %}{{ p.company|default:"" }}{% if p.department %} ({{ p.department }}){% endif %}</div>
-                    </div>
-                </div>
-                <div class="row g-2">
-                    <div class="col-md-6"><strong>Personengruppe:</strong> {{ p.category.name|default:"—" }}</div>
-                    <div class="col-md-6"><strong>Status:</strong> {{ p.status.name|default:"—" }}</div>
-                    <div class="col-md-6"><strong>E-Mail:</strong> {{ p.email|default:"—" }}</div>
-                    <div class="col-md-6"><strong>Telefon / Mobil:</strong> {{ p.phone|default:"—" }} / {{ p.mobile|default:"—" }}</div>
-                    <div class="col-md-6"><strong>Geburtsdatum:</strong> {{ p.birth_date|default:"—" }}</div>
-                    <div class="col-md-6"><strong>Website:</strong> {% if p.website %}<a href="{{ p.website }}" target="_blank" rel="noopener">{{ p.website }}</a>{% else %}—{% endif %}</div>
-                    <div class="col-md-6"><strong>Steuer-/USt-ID:</strong> {{ p.tax_id|default:"—" }}</div>
-                    <div class="col-md-6"><strong>Verantwortlich:</strong> {{ p.responsible_person.full_name|default:"—" }}</div>
-                    <div class="col-12"><strong>Notizen:</strong> {{ p.notes|default:"—" }}</div>
-                </div>
-                <div class="mt-3 pt-3 border-top">
-                    <div class="fw-bold mb-2"><i class="bi bi-file-earmark-text text-primary me-1"></i>Verknüpfte Verträge &amp; Dokumente</div>
-                    <div class="d-flex flex-column gap-1 mb-2">
-                        {% for a in p.assets.all %}
-                            {% if a.asset_type == 'contract' %}
-                            <div class="d-flex justify-content-between align-items-center bg-body-tertiary rounded-2 px-2 py-1">
-                                <div>
-                                    <span class="fw-semibold">{{ a.title }}</span>
-                                    {% if a.quantity %}<span class="badge text-bg-secondary ms-1">{{ a.quantity }} €{% if a.billing_interval %} / {{ a.billing_interval }}{% endif %}</span>{% endif %}
-                                    {% if a.start_date or a.end_date %}<span class="text-muted ms-1">({{ a.start_date|default:"?" }} – {{ a.end_date|default:"unbefristet" }})</span>{% endif %}
-                                </div>
-                                {% if a.status %}<span class="badge" style="background: var(--theme-state-{{ a.status.color_state }}, var(--app-primary));">{{ a.status.name }}</span>{% endif %}
-                            </div>
-                            {% endif %}
-                        {% endfor %}
-                        {% for d in p.documents.all %}
-                            {% if d.topic == 'contract' or d.asset_id %}
-                            <div class="d-flex justify-content-between align-items-center px-2 py-1 border rounded-2">
-                                <span><i class="bi bi-paperclip me-1"></i>{{ d.title }}</span>
-                                {% if d.file %}<a href="{% url 'domain_kit:document_download' d.id %}" class="btn btn-xs btn-sm btn-outline-primary py-0 px-2 rounded-pill"><i class="bi bi-download"></i></a>{% endif %}
-                            </div>
-                            {% endif %}
-                        {% endfor %}
-                    </div>
-                    {% if can_write %}
-                    <form method="post" enctype="multipart/form-data" class="row g-2 bg-body-tertiary rounded-3 p-2">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="create_person_contract">
-                        <input type="hidden" name="person_id" value="{{ p.id }}">
-                        <div class="col-md-5"><input type="text" name="title" class="form-control form-control-sm" placeholder="Vertragstitel (z. B. Honorarvertrag)" required></div>
-                        <div class="col-md-3"><input type="number" step="0.01" name="quantity" class="form-control form-control-sm" placeholder="Honorar (€)"></div>
-                        <div class="col-md-4">
-                            <select name="billing_interval" class="form-select form-select-sm">
-                                <option value="">Intervall…</option>
-                                <option value="je Termin">je Termin</option>
-                                <option value="je Stunde">je Stunde</option>
-                                <option value="monatlich">monatlich</option>
-                                <option value="pauschal">pauschal</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4"><input type="date" name="start_date" class="form-control form-control-sm" title="Vertragsbeginn"></div>
-                        <div class="col-md-5"><input type="file" name="contract_file" class="form-control form-control-sm" title="Vertrags-PDF (optional)"></div>
-                        <div class="col-md-3"><button type="submit" class="btn btn-sm btn-primary w-100 rounded-pill">+ Vertrag</button></div>
-                    </form>
-                    {% endif %}
-                </div>
-            </div>
+{# 360°-Kontakt-Drawer (Offcanvas rechts) #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="dkPersonDrawer" aria-label="Kontakt-Akte" style="width: min(560px, 100vw);">
+    <div id="dkPersonDrawerContent" class="d-flex flex-column h-100">
+        <div class="offcanvas-body d-flex align-items-center justify-content-center text-muted">
+            <div class="spinner-border spinner-border-sm me-2"></div>Lade Kontakt-Akte…
         </div>
     </div>
 </div>
+
 {% if can_write %}
-<!-- Person Edit Modal -->
-<div class="modal fade" id="personEditModal-{{ p.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+{# Neu-Modal (4 Tabs) #}
+{% include "domain_kit/partials/_person_form_modal.html" with modal_id="personCreateModal" p=None %}
+
+{# Bearbeiten- & Vertrags-Modals pro Kontakt #}
+{% for p in all_persons %}
+{% with mid="personEditModal-"|add:p.id|stringformat:"s" %}
+{% include "domain_kit/partials/_person_form_modal.html" with modal_id=mid p=p %}
+{% endwith %}
+
+{% if mod_map.contracts.can_write %}
+<div class="modal fade" id="personContractModal-{{ p.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
         <form method="post" enctype="multipart/form-data" class="modal-content">
             {% csrf_token %}
-            <input type="hidden" name="action" value="update_person">
-            <input type="hidden" name="pk" value="{{ p.id }}">
-            <input type="hidden" name="role_ids_present" value="1">
-            <div class="modal-header"><h5 class="modal-title">Person bearbeiten: {{ p.full_name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <div class="modal-body">
+            <input type="hidden" name="action" value="create_person_contract">
+            <input type="hidden" name="person_id" value="{{ p.id }}">
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title fs-6 fw-bold"><i class="bi bi-file-earmark-text text-primary me-2"></i>Vertrag für {{ p.full_name }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3">
                 <div class="row g-2">
-                    <div class="col-md-3"><label class="form-label small">Anrede</label><input type="text" name="salutation" class="form-control" value="{{ p.salutation }}"></div>
-                    <div class="col-md-3"><label class="form-label small">Titel</label><input type="text" name="title_prefix" class="form-control" value="{{ p.title_prefix }}"></div>
-                    <div class="col-md-3"><label class="form-label small">Vorname</label><input type="text" name="first_name" class="form-control" value="{{ p.first_name }}" required></div>
-                    <div class="col-md-3"><label class="form-label small">Nachname</label><input type="text" name="last_name" class="form-control" value="{{ p.last_name }}"></div>
-                    <div class="col-md-4"><label class="form-label small">Anzeigename</label><input type="text" name="display_name" class="form-control" value="{{ p.display_name }}"></div>
-                    <div class="col-md-4"><label class="form-label small">Geburtsdatum</label><input type="date" name="birth_date" class="form-control" value="{% if p.birth_date %}{{ p.birth_date|date:'Y-m-d' }}{% endif %}"></div>
-                    <div class="col-md-4">
-                        <label class="form-label small">Profilbild</label>
-                        <input type="file" name="photo" accept="image/*" class="form-control form-control-sm" data-ds-crop="profile:square">
-                        {% if p.photo %}
-                        <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="remove_photo" value="1" id="rmPhoto-{{ p.id }}"><label class="form-check-label small text-muted" for="rmPhoto-{{ p.id }}">Bild entfernen</label></div>
-                        {% endif %}
-                    </div>
-                    <div class="col-md-4"><label class="form-label small">E-Mail</label><input type="email" name="email" class="form-control" value="{{ p.email }}"></div>
-                    <div class="col-md-4"><label class="form-label small">Telefon</label><input type="text" name="phone" class="form-control" value="{{ p.phone }}"></div>
-                    <div class="col-md-4"><label class="form-label small">Mobil</label><input type="text" name="mobile" class="form-control" value="{{ p.mobile }}"></div>
-                    <div class="col-md-4"><label class="form-label small">Firma</label><input type="text" name="company" class="form-control" value="{{ p.company }}"></div>
-                    <div class="col-md-4"><label class="form-label small">Abteilung</label><input type="text" name="department" class="form-control" value="{{ p.department }}"></div>
-                    <div class="col-md-4"><label class="form-label small">Position / Beruf</label><input type="text" name="job_title" class="form-control" value="{{ p.job_title }}"></div>
-                    <div class="col-md-6"><label class="form-label small">Website</label><input type="url" name="website" class="form-control" value="{{ p.website }}" placeholder="https://..."></div>
-                    <div class="col-md-6"><label class="form-label small">Steuer-/USt-ID</label><input type="text" name="tax_id" class="form-control" value="{{ p.tax_id }}"></div>
-                    <div class="col-12">
-                        <div class="ds-risk-public">
-                            <div class="form-check m-0">
-                                <input class="form-check-input" type="checkbox" name="is_public" value="1" id="editPub-{{ p.id }}" {% if p.is_public %}checked{% endif %}>
-                                <label class="form-check-label small fw-semibold" for="editPub-{{ p.id }}"><i class="bi bi-globe2 me-1 text-warning-emphasis"></i>Öffentlich auf Webseite (z. B. {% if ds_is_npo_profile %}Vorstand{% else %}Team{% endif %} / Kontakte) <span class="badge text-bg-warning ms-1">Öffentlich im Internet</span></label>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small">Personengruppe</label>
-                        <select name="category_id" class="form-select">
-                            <option value="">—</option>
-                            {% for c in person_categories %}<option value="{{ c.id }}" {% if p.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-                        </select>
-                        <div class="form-text small">Wer ist diese Person? (z. B. Mitglied, Externer — für Listen-Filter &amp; Webseite)</div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small">Status</label>
-                        <select name="status_id" class="form-select">
-                            <option value="">—</option>
-                            {% for s in person_statuses %}<option value="{{ s.id }}" {% if p.status_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small">Verantwortlicher</label>
-                        <select name="responsible_id" class="form-select">
-                            <option value="">—</option>
-                            {% for rp in persons %}{% if rp.id != p.id %}<option value="{{ rp.id }}" {% if p.responsible_person_id == rp.id %}selected{% endif %}>{{ rp.full_name }}</option>{% endif %}{% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small">Ämter / Tätigkeiten <span class="text-muted">(nur fachlich)</span></label>
-                        {% include "domain_kit/includes/multi_select_roles.html" with selected_roles=p.roles.all %}
-                        <div class="form-text small">Aufgabe / Funktion in der Organisation (z. B. Leitung, Ansprechpartner — steuert keine App-Rechte).</div>
-                    </div>
-                    {% if can_manage_logins %}
-                    <div class="col-12">
-                        <div class="p-2 ds-risk-security">
-                            <div class="fw-semibold small mb-2 text-danger-emphasis d-flex flex-wrap align-items-center gap-2">
-                                <span><i class="bi bi-shield-exclamation me-1"></i>App-Zugang &amp; Berechtigungen</span>
-                                <span class="badge text-bg-danger">Sicherheitsrelevant — steuert Zugriff</span>
-                            </div>
-                            <div class="row g-2">
-                                <div class="col-md-6">
-                                    <label class="form-label small">Verknüpftes Konto</label>
-                                    <select name="user_id" class="form-select form-select-sm">
-                                        <option value="">— Kein Login verknüpft —</option>
-                                        {% for u in auth_users %}<option value="{{ u.id }}" {% if p.user_id == u.id %}selected{% endif %}>{{ u.username }}{% if u.email %} ({{ u.email }}){% endif %}</option>{% endfor %}
-                                    </select>
-                                </div>
-                                {% if not p.user %}
-                                <div class="col-md-6 d-flex align-items-end">
-                                    <div class="form-check mb-1">
-                                        <input type="checkbox" name="create_login" value="1" class="form-check-input" id="creLog-{{ p.id }}">
-                                        <label class="form-check-label small" for="creLog-{{ p.id }}">App-Zugang (Login) jetzt anlegen</label>
-                                    </div>
-                                </div>
-                                <div class="col-md-6"><label class="form-label small">Benutzername (optional)</label><input type="text" name="new_username" class="form-control form-control-sm" placeholder="vorname.nachname"></div>
-                                <div class="col-md-6"><label class="form-label small">Start-Passwort (leer = Zufall)</label><input type="text" name="new_password" class="form-control form-control-sm"></div>
-                                {% else %}
-                                <div class="col-md-6">
-                                    <label class="form-label small">Neues Passwort setzen (optional)</label>
-                                    <input type="text" name="new_password" class="form-control form-control-sm" placeholder="Leer lassen = unverändert">
-                                </div>
-                                <div class="col-12">
-                                    <input type="hidden" name="user_active_present" value="1">
-                                    <div class="form-check">
-                                        <input type="checkbox" name="user_is_active" value="1" class="form-check-input" id="actLog-{{ p.id }}" {% if p.user.is_active %}checked{% endif %}>
-                                        <label class="form-check-label small" for="actLog-{{ p.id }}">Zugang aktiv (Abhaken sperrt Login)</label>
-                                    </div>
-                                </div>
-                                {% endif %}
-                                <div class="col-12">
-                                    <input type="hidden" name="auth_group_ids_present" value="1">
-                                    <label class="form-label small d-block mb-1">App-Zugriffsrechte (Login-Rollen)</label>
-                                    <div class="form-text small mb-1">Steuert, was diese Person nach dem Login in der App sieht &amp; darf.</div>
-                                    <div class="d-flex flex-wrap gap-2">
-                                        {% for g in auth_groups %}
-                                        <label class="form-check form-check-inline small m-0">
-                                            <input type="checkbox" name="auth_group_ids" value="{{ g.id }}" class="form-check-input" {% if p.user and g in p.user.groups.all %}checked{% endif %}>
-                                            <span class="form-check-label">{{ g.name }}{% if g.name == "Leitung / Vorstand" or g.name == "Buchhaltung / Kassierer" or g.name == "Personalverantwortlicher" or g.name == "Vorstand" %} <i class="bi bi-shield-lock-fill text-danger" title="Erhöhte Berechtigungen"></i>{% endif %}</span>
-                                        </label>
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                    <div class="col-md-6"><label class="form-label small">Notizen (intern)</label><textarea name="notes" class="form-control" rows="3">{{ p.notes }}</textarea></div>
-                    <div class="col-12"><label class="form-label small">Vita / Kurzbiografie (öffentlich, Zeilen mit <code>- </code> werden als Aufzählung gezeigt)</label><textarea name="bio" class="form-control" rows="3">{{ p.bio }}</textarea></div>
+                    <div class="col-12"><label class="form-label small mb-1">Vertragstitel</label><input type="text" name="title" class="form-control form-control-sm" value="Vertrag {{ p.full_name }}" required></div>
+                    <div class="col-6"><label class="form-label small mb-1">Betrag (€)</label><input type="number" step="0.01" name="quantity" class="form-control form-control-sm" value="0"></div>
+                    <div class="col-6"><label class="form-label small mb-1">Intervall</label><input type="text" name="billing_interval" class="form-control form-control-sm" placeholder="monatlich / jährlich / einmalig"></div>
+                    <div class="col-6"><label class="form-label small mb-1">Startdatum</label><input type="date" name="start_date" class="form-control form-control-sm"></div>
+                    <div class="col-6"><label class="form-label small mb-1">Enddatum</label><input type="date" name="end_date" class="form-control form-control-sm"></div>
+                    <div class="col-12"><label class="form-label small mb-1">Vertragsdatei (optional)</label><input type="file" name="contract_file" class="form-control form-control-sm"></div>
+                    <div class="col-12"><label class="form-label small mb-1">Notizen</label><textarea name="notes" rows="2" class="form-control form-control-sm"></textarea></div>
                 </div>
             </div>
-            <div class="modal-footer"><button type="submit" class="btn btn-primary rounded-pill px-4">Speichern</button></div>
+            <div class="modal-footer py-2 px-3"><button type="submit" class="btn btn-sm btn-primary rounded-pill px-4">Vertrag speichern</button></div>
         </form>
     </div>
 </div>
 {% endif %}
 {% endfor %}
 
-{% for a in addresses %}
-<!-- Address View Modal -->
-<div class="modal fade" id="addressViewModal-{{ a.id }}" tabindex="-1" aria-hidden="true">
+{# Adress-Modals #}
+{% if mod_map.addresses.can_write %}
+<div class="modal fade" id="addressCreateModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title"><i class="bi bi-geo-alt me-1"></i> {{ a.label }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <div class="modal-body small">
-                <p><strong>Person:</strong> {{ a.person.full_name|default:"—" }} | <strong>Kategorie:</strong> {{ a.category.name|default:"—" }}</p>
-                <p><strong>Straße:</strong> {{ a.street }}{% if a.address_addition %}<br>{{ a.address_addition }}{% endif %}</p>
-                <p><strong>PLZ / Ort:</strong> {{ a.postal_code }} {{ a.city }}{% if a.state %} ({{ a.state }}){% endif %}</p>
-                <p><strong>Land:</strong> {{ a.country }} | <strong>Hauptadresse:</strong> {% if a.is_primary %}Ja{% else %}Nein{% endif %}</p>
-                <p><strong>Telefon / E-Mail:</strong> {{ a.phone|default:"—" }} / {{ a.email|default:"—" }}</p>
-                <p><strong>Notizen:</strong> {{ a.notes|default:"—" }}</p>
+        <form method="post" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_address">
+            <div class="modal-header py-2 px-3"><h5 class="modal-title fs-6 fw-bold">Neue Adresse anlegen</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body p-3">
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label small mb-1">Bezeichnung</label><input type="text" name="label" class="form-control form-control-sm" value="Hauptadresse" required></div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">Kontakt (optional)</label>
+                        <select name="person_id" class="form-select form-select-sm">
+                            <option value="">— Eigenständiger Standort —</option>
+                            {% for p in all_persons %}<option value="{{ p.id }}">{{ p.full_name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12"><label class="form-label small mb-1">Straße &amp; Hausnr.</label><input type="text" name="street" class="form-control form-control-sm" required></div>
+                    <div class="col-12"><label class="form-label small mb-1">Adresszusatz (Etage, c/o)</label><input type="text" name="address_addition" class="form-control form-control-sm"></div>
+                    <div class="col-4"><label class="form-label small mb-1">PLZ</label><input type="text" name="postal_code" class="form-control form-control-sm"></div>
+                    <div class="col-8"><label class="form-label small mb-1">Ort</label><input type="text" name="city" class="form-control form-control-sm" required></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">Bundesland</label><input type="text" name="state" class="form-control form-control-sm"></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">Land</label><input type="text" name="country" class="form-control form-control-sm" value="Deutschland"></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">Telefon</label><input type="text" name="phone" class="form-control form-control-sm"></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">E-Mail</label><input type="email" name="email" class="form-control form-control-sm"></div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">Adresstyp</label>
+                        <select name="category_id" class="form-select form-select-sm">
+                            <option value="">—</option>
+                            {% for c in address_categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="is_primary" value="1" id="addrCreatePrim" checked><label class="form-check-label small" for="addrCreatePrim">Primäradresse</label></div>
+                    </div>
+                    <div class="col-12"><label class="form-label small mb-1">Notizen</label><input type="text" name="notes" class="form-control form-control-sm"></div>
+                </div>
             </div>
-        </div>
+            <div class="modal-footer py-2 px-3"><button type="submit" class="btn btn-sm btn-primary rounded-pill px-4">Anlegen</button></div>
+        </form>
     </div>
 </div>
-{% if can_write %}
-<!-- Address Edit Modal -->
+
+{% for a in addresses %}
 <div class="modal fade" id="addressEditModal-{{ a.id }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <form method="post" class="modal-content">
             {% csrf_token %}
             <input type="hidden" name="action" value="update_address">
             <input type="hidden" name="pk" value="{{ a.id }}">
-            <div class="modal-header"><h5 class="modal-title">Adresse bearbeiten: {{ a.label }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <div class="modal-body">
+            <div class="modal-header py-2 px-3"><h5 class="modal-title fs-6 fw-bold">Adresse bearbeiten</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body p-3">
                 <div class="row g-2">
-                    <div class="col-md-6"><label class="form-label small">Bezeichnung</label><input type="text" name="label" class="form-control" value="{{ a.label }}" required></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">Bezeichnung</label><input type="text" name="label" class="form-control form-control-sm" value="{{ a.label }}" required></div>
                     <div class="col-md-6">
-                        <label class="form-label small">Person</label>
-                        <select name="person_id" class="form-select">
-                            <option value="">—</option>
-                            {% for p in persons %}<option value="{{ p.id }}" {% if a.person_id == p.id %}selected{% endif %}>{{ p.full_name }}</option>{% endfor %}
+                        <label class="form-label small mb-1">Kontakt</label>
+                        <select name="person_id" class="form-select form-select-sm">
+                            <option value="">— Eigenständiger Standort —</option>
+                            {% for p in all_persons %}<option value="{{ p.id }}" {% if a.person_id == p.id %}selected{% endif %}>{{ p.full_name }}</option>{% endfor %}
                         </select>
                     </div>
-                    <div class="col-12"><label class="form-label small">Straße &amp; Hausnr.</label><input type="text" name="street" class="form-control" value="{{ a.street }}" required></div>
-                    <div class="col-12"><label class="form-label small">Adresszusatz (Etage, c/o)</label><input type="text" name="address_addition" class="form-control" value="{{ a.address_addition }}"></div>
-                    <div class="col-4"><label class="form-label small">PLZ</label><input type="text" name="postal_code" class="form-control" value="{{ a.postal_code }}"></div>
-                    <div class="col-8"><label class="form-label small">Ort</label><input type="text" name="city" class="form-control" value="{{ a.city }}" required></div>
-                    <div class="col-md-6"><label class="form-label small">Bundesland</label><input type="text" name="state" class="form-control" value="{{ a.state }}"></div>
-                    <div class="col-md-6"><label class="form-label small">Land</label><input type="text" name="country" class="form-control" value="{{ a.country }}"></div>
-                    <div class="col-md-6"><label class="form-label small">Telefon</label><input type="text" name="phone" class="form-control" value="{{ a.phone }}"></div>
-                    <div class="col-md-6"><label class="form-label small">E-Mail</label><input type="email" name="email" class="form-control" value="{{ a.email }}"></div>
+                    <div class="col-12"><label class="form-label small mb-1">Straße &amp; Hausnr.</label><input type="text" name="street" class="form-control form-control-sm" value="{{ a.street }}" required></div>
+                    <div class="col-12"><label class="form-label small mb-1">Adresszusatz</label><input type="text" name="address_addition" class="form-control form-control-sm" value="{{ a.address_addition }}"></div>
+                    <div class="col-4"><label class="form-label small mb-1">PLZ</label><input type="text" name="postal_code" class="form-control form-control-sm" value="{{ a.postal_code }}"></div>
+                    <div class="col-8"><label class="form-label small mb-1">Ort</label><input type="text" name="city" class="form-control form-control-sm" value="{{ a.city }}" required></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">Bundesland</label><input type="text" name="state" class="form-control form-control-sm" value="{{ a.state }}"></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">Land</label><input type="text" name="country" class="form-control form-control-sm" value="{{ a.country }}"></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">Telefon</label><input type="text" name="phone" class="form-control form-control-sm" value="{{ a.phone }}"></div>
+                    <div class="col-md-6"><label class="form-label small mb-1">E-Mail</label><input type="email" name="email" class="form-control form-control-sm" value="{{ a.email }}"></div>
                     <div class="col-md-6">
-                        <label class="form-label small">Kategorie</label>
-                        <select name="category_id" class="form-select">
+                        <label class="form-label small mb-1">Adresstyp</label>
+                        <select name="category_id" class="form-select form-select-sm">
                             <option value="">—</option>
                             {% for c in address_categories %}<option value="{{ c.id }}" {% if a.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
                         </select>
                     </div>
                     <div class="col-md-6 d-flex align-items-end">
-                        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="is_primary" value="1" id="addrPrim-{{ a.id }}" {% if a.is_primary %}checked{% endif %}><label class="form-check-label small" for="addrPrim-{{ a.id }}">Hauptadresse</label></div>
+                        <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="is_primary" value="1" id="addrEditPrim-{{ a.id }}" {% if a.is_primary %}checked{% endif %}><label class="form-check-label small" for="addrEditPrim-{{ a.id }}">Primäradresse</label></div>
                     </div>
-                    <div class="col-12"><label class="form-label small">Notizen</label><input type="text" name="notes" class="form-control" value="{{ a.notes }}"></div>
+                    <div class="col-12"><label class="form-label small mb-1">Notizen</label><input type="text" name="notes" class="form-control form-control-sm" value="{{ a.notes }}"></div>
                 </div>
             </div>
-            <div class="modal-footer"><button type="submit" class="btn btn-primary rounded-pill px-4">Speichern</button></div>
+            <div class="modal-footer py-2 px-3"><button type="submit" class="btn btn-sm btn-primary rounded-pill px-4">Speichern</button></div>
         </form>
     </div>
 </div>
-{% endif %}
 {% endfor %}
+{% endif %}
 
-{% if can_write %}
-<!-- Create Person Modal -->
-<div class="modal fade" id="personCreateModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <form method="post" enctype="multipart/form-data" class="modal-content">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="create_person">
-            <input type="hidden" name="role_ids_present" value="1">
-            <div class="modal-header"><h5 class="modal-title">Neue Person anlegen</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <div class="modal-body">
-                <div class="row g-2">
-                    <div class="col-md-3"><label class="form-label small">Anrede</label><input type="text" name="salutation" class="form-control"></div>
-                    <div class="col-md-3"><label class="form-label small">Titel</label><input type="text" name="title_prefix" class="form-control"></div>
-                    <div class="col-md-3"><label class="form-label small">Vorname</label><input type="text" name="first_name" id="newPersonFirstName" class="form-control" required></div>
-                    <div class="col-md-3"><label class="form-label small">Nachname</label><input type="text" name="last_name" id="newPersonLastName" class="form-control"></div>
-                    <div class="col-md-4"><label class="form-label small">Anzeigename</label><input type="text" name="display_name" id="newPersonDisplayName" class="form-control" placeholder="Wird aus Vor- und Nachname gefüllt"></div>
-                    <div class="col-md-4"><label class="form-label small">Geburtsdatum</label><input type="date" name="birth_date" class="form-control"></div>
-                    <div class="col-md-4"><label class="form-label small">Profilbild</label><input type="file" name="photo" accept="image/*" class="form-control form-control-sm" data-ds-crop="profile:square"></div>
-                    <div class="col-md-4"><label class="form-label small">E-Mail</label><input type="email" name="email" class="form-control"></div>
-                    <div class="col-md-4"><label class="form-label small">Telefon</label><input type="text" name="phone" class="form-control"></div>
-                    <div class="col-md-4"><label class="form-label small">Mobil</label><input type="text" name="mobile" class="form-control"></div>
-                    <div class="col-md-4"><label class="form-label small">Firma</label><input type="text" name="company" class="form-control"></div>
-                    <div class="col-md-4"><label class="form-label small">Abteilung</label><input type="text" name="department" class="form-control"></div>
-                    <div class="col-md-4"><label class="form-label small">Position / Beruf</label><input type="text" name="job_title" class="form-control"></div>
-                    <div class="col-md-6"><label class="form-label small">Website</label><input type="url" name="website" class="form-control" placeholder="https://..."></div>
-                    <div class="col-md-6"><label class="form-label small">Steuer-/USt-ID</label><input type="text" name="tax_id" class="form-control"></div>
-                    <div class="col-12">
-                        <div class="ds-risk-public">
-                            <div class="form-check m-0">
-                                <input class="form-check-input" type="checkbox" name="is_public" value="1" id="newPersonPublic">
-                                <label class="form-check-label small fw-semibold" for="newPersonPublic"><i class="bi bi-globe2 me-1 text-warning-emphasis"></i>Öffentlich auf Webseite (z. B. {% if ds_is_npo_profile %}Vorstand{% else %}Team{% endif %} / Kontakte) <span class="badge text-bg-warning ms-1">Öffentlich im Internet</span></label>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small">Personengruppe</label>
-                        <select name="category_id" class="form-select">
-                            <option value="">—</option>
-                            {% for c in person_categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
-                        </select>
-                        <div class="form-text small">Wer ist diese Person? (z. B. Mitglied, Externer — für Listen-Filter &amp; Webseite)</div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small">Status</label>
-                        <select name="status_id" class="form-select">
-                            <option value="">—</option>
-                            {% for s in person_statuses %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small">Verantwortlicher</label>
-                        <select name="responsible_id" class="form-select">
-                            <option value="">—</option>
-                            {% for rp in persons %}<option value="{{ rp.id }}">{{ rp.full_name }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small">Ämter / Tätigkeiten <span class="text-muted">(nur fachlich)</span></label>
-                        {% include "domain_kit/includes/multi_select_roles.html" with selected_roles=None %}
-                        <div class="form-text small">Aufgabe / Funktion in der Organisation (z. B. Leitung, Ansprechpartner — steuert keine App-Rechte).</div>
-                    </div>
-                    {% if can_manage_logins %}
-                    <div class="col-12">
-                        <div class="p-2 ds-risk-security">
-                            <div class="fw-semibold small mb-2 text-danger-emphasis d-flex flex-wrap align-items-center gap-2">
-                                <span><i class="bi bi-shield-exclamation me-1"></i>App-Zugang &amp; Berechtigungen (optional)</span>
-                                <span class="badge text-bg-danger">Sicherheitsrelevant — steuert Zugriff</span>
-                            </div>
-                            <div class="row g-2">
-                                <div class="col-md-6 d-flex align-items-center">
-                                    <div class="form-check">
-                                        <input type="checkbox" name="create_login" value="1" class="form-check-input" id="creLogNew">
-                                        <label class="form-check-label small" for="creLogNew">App-Zugang (Login) jetzt anlegen</label>
-                                    </div>
-                                </div>
-                                <div class="col-md-6"><input type="text" name="new_username" class="form-control form-control-sm" placeholder="Benutzername (optional)"></div>
-                                <div class="col-md-6"><input type="text" name="new_password" class="form-control form-control-sm" placeholder="Start-Passwort (leer = Zufall)"></div>
-                                <div class="col-12">
-                                    <input type="hidden" name="auth_group_ids_present" value="1">
-                                    <label class="form-label small d-block mb-1">App-Zugriffsrechte (Login-Rollen)</label>
-                                    <div class="form-text small mb-1">Steuert, was diese Person nach dem Login in der App sieht &amp; darf.</div>
-                                    <div class="d-flex flex-wrap gap-2">
-                                        {% for g in auth_groups %}
-                                        <label class="form-check form-check-inline small m-0">
-                                            <input type="checkbox" name="auth_group_ids" value="{{ g.id }}" class="form-check-input">
-                                            <span class="form-check-label">{{ g.name }}{% if g.name == "Leitung / Vorstand" or g.name == "Buchhaltung / Kassierer" or g.name == "Personalverantwortlicher" or g.name == "Vorstand" %} <i class="bi bi-shield-lock-fill text-danger" title="Erhöhte Berechtigungen"></i>{% endif %}</span>
-                                        </label>
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                    <div class="col-md-6"><label class="form-label small">Notizen (intern)</label><textarea name="notes" class="form-control" rows="3"></textarea></div>
-                    <div class="col-12"><label class="form-label small">Vita / Kurzbiografie (öffentlich, Zeilen mit <code>- </code> werden als Aufzählung gezeigt)</label><textarea name="bio" class="form-control" rows="3"></textarea></div>
-                </div>
-            </div>
-            <div class="modal-footer"><button type="submit" class="btn btn-primary rounded-pill px-4">Anlegen</button></div>
-        </form>
-    </div>
-</div>
-
-<!-- Create Address Modal -->
-<div class="modal fade" id="addressCreateModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <form method="post" class="modal-content">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="create_address">
-            <div class="modal-header"><h5 class="modal-title">Neue Adresse anlegen</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <div class="modal-body">
-                <div class="row g-2">
-                    <div class="col-md-6"><label class="form-label small">Bezeichnung</label><input type="text" name="label" class="form-control" value="Hauptadresse" required></div>
-                    <div class="col-md-6">
-                        <label class="form-label small">Person</label>
-                        <select name="person_id" class="form-select">
-                            <option value="">—</option>
-                            {% for p in persons %}<option value="{{ p.id }}">{{ p.full_name }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-12"><label class="form-label small">Straße &amp; Hausnr.</label><input type="text" name="street" class="form-control" required></div>
-                    <div class="col-12"><label class="form-label small">Adresszusatz (Etage, c/o)</label><input type="text" name="address_addition" class="form-control"></div>
-                    <div class="col-4"><label class="form-label small">PLZ</label><input type="text" name="postal_code" class="form-control"></div>
-                    <div class="col-8"><label class="form-label small">Ort</label><input type="text" name="city" class="form-control" required></div>
-                    <div class="col-md-6"><label class="form-label small">Bundesland</label><input type="text" name="state" class="form-control"></div>
-                    <div class="col-md-6"><label class="form-label small">Land</label><input type="text" name="country" class="form-control" value="Deutschland"></div>
-                    <div class="col-md-6"><label class="form-label small">Telefon</label><input type="text" name="phone" class="form-control"></div>
-                    <div class="col-md-6"><label class="form-label small">E-Mail</label><input type="email" name="email" class="form-control"></div>
-                    <div class="col-md-6">
-                        <label class="form-label small">Kategorie</label>
-                        <select name="category_id" class="form-select">
-                            <option value="">—</option>
-                            {% for c in address_categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-6 d-flex align-items-end">
-                        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="is_primary" value="1" id="addrCreatePrim" checked><label class="form-check-label small" for="addrCreatePrim">Hauptadresse</label></div>
-                    </div>
-                    <div class="col-12"><label class="form-label small">Notizen</label><input type="text" name="notes" class="form-control"></div>
-                </div>
-            </div>
-            <div class="modal-footer"><button type="submit" class="btn btn-primary rounded-pill px-4">Anlegen</button></div>
-        </form>
-    </div>
-</div>
-
-<!-- Create Person Document Modal -->
 {% include "domain_kit/includes/doc_upload_modal.html" with modal_id="personDocCreateModal" modal_title="Dokument (Thema Personen) hochladen" show_person_select=True %}
 {% endif %}
 {% include "domain_kit/includes/doc_preview_modal.html" %}
+
 <script>
-document.addEventListener("DOMContentLoaded", function () {
-    const firstInput = document.getElementById("newPersonFirstName");
-    const lastInput = document.getElementById("newPersonLastName");
-    const displayInput = document.getElementById("newPersonDisplayName");
-    if (firstInput && lastInput && displayInput) {
-        let manualEdited = false;
-        displayInput.addEventListener("input", function () {
-            manualEdited = displayInput.value.trim().length > 0;
+window.dkCopyText = function (text, btn) {
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(function () {
+        if (!btn) return;
+        var orig = btn.innerHTML;
+        btn.innerHTML = '<i class="bi bi-check2 text-success"></i>';
+        setTimeout(function () { btn.innerHTML = orig; }, 1400);
+    });
+};
+
+window.dkOpenPersonDrawer = function (personId) {
+    var drawerEl = document.getElementById('dkPersonDrawer');
+    var contentEl = document.getElementById('dkPersonDrawerContent');
+    if (!drawerEl || !contentEl || !window.bootstrap) return;
+    contentEl.innerHTML = '<div class="offcanvas-body d-flex align-items-center justify-content-center text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Lade Kontakt-Akte…</div>';
+    bootstrap.Offcanvas.getOrCreateInstance(drawerEl).show();
+    var drawerUrl = '{% url "domain_kit:person_drawer" 0 %}'.replace('/0/', '/' + personId + '/');
+    fetch(drawerUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(function (html) { contentEl.innerHTML = html; })
+        .catch(function () {
+            contentEl.innerHTML = '<div class="offcanvas-body text-danger small">Kontakt-Akte konnte nicht geladen werden.</div>';
         });
-        const syncDisplayName = function () {
-            if (manualEdited) return;
-            displayInput.value = [firstInput.value.trim(), lastInput.value.trim()].filter(Boolean).join(" ");
-        };
-        firstInput.addEventListener("input", syncDisplayName);
-        lastInput.addEventListener("input", syncDisplayName);
+};
+
+window.dkOpenEditFromDrawer = function (personId) {
+    var drawerEl = document.getElementById('dkPersonDrawer');
+    if (drawerEl && window.bootstrap) bootstrap.Offcanvas.getOrCreateInstance(drawerEl).hide();
+    var mEl = document.getElementById('personEditModal-' + personId);
+    if (mEl && window.bootstrap) setTimeout(function () { bootstrap.Modal.getOrCreateInstance(mEl).show(); }, 180);
+};
+
+window.dkOpenContractFromDrawer = function (personId) {
+    var drawerEl = document.getElementById('dkPersonDrawer');
+    if (drawerEl && window.bootstrap) bootstrap.Offcanvas.getOrCreateInstance(drawerEl).hide();
+    var mEl = document.getElementById('personContractModal-' + personId);
+    if (mEl && window.bootstrap) setTimeout(function () { bootstrap.Modal.getOrCreateInstance(mEl).show(); }, 180);
+};
+
+(function () {
+    function updateBulkBar() {
+        var chks = Array.from(document.querySelectorAll('.dk-bulk-chk:checked'));
+        var bar = document.getElementById('dkBulkBar');
+        var cnt = document.getElementById('dkBulkCount');
+        if (!bar || !cnt) return;
+        cnt.textContent = String(chks.length);
+        bar.classList.toggle('d-none', chks.length === 0);
+        bar.classList.toggle('d-flex', chks.length > 0);
     }
 
-    const editId = new URLSearchParams(window.location.search).get("edit");
-    if (!editId) return;
-    const modalEl = document.getElementById("personEditModal-" + editId);
-    if (modalEl && window.bootstrap) {
-        bootstrap.Modal.getOrCreateInstance(modalEl).show();
-    }
-});
+    document.addEventListener('change', function (e) {
+        if (e.target && e.target.id === 'dkBulkSelectAll') {
+            document.querySelectorAll('.dk-bulk-chk').forEach(function (c) { c.checked = e.target.checked; });
+            updateBulkBar();
+        } else if (e.target && e.target.classList.contains('dk-bulk-chk')) {
+            updateBulkBar();
+        }
+    });
+
+    window.dkClearBulkSelection = function () {
+        document.querySelectorAll('.dk-bulk-chk, #dkBulkSelectAll').forEach(function (c) { c.checked = false; });
+        updateBulkBar();
+    };
+
+    window.dkCopySelectedEmails = function (btn) {
+        var emails = Array.from(document.querySelectorAll('.dk-bulk-chk:checked'))
+            .map(function (c) { return (c.dataset.email || '').trim(); })
+            .filter(Boolean);
+        var unique = Array.from(new Set(emails));
+        if (!unique.length) { alert('Keine E-Mail-Adressen in der Auswahl.'); return; }
+        window.dkCopyText(unique.join(', '), btn);
+    };
+
+    window.dkExportSelectedVcards = function () {
+        var ids = Array.from(document.querySelectorAll('.dk-bulk-chk:checked')).map(function (c) { return c.value; });
+        if (!ids.length) return;
+        window.location.href = '{% url "domain_kit:persons_bulk_vcard" %}?ids=' + encodeURIComponent(ids.join(','));
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var editId = new URLSearchParams(window.location.search).get('edit');
+        if (editId) {
+            var modalEl = document.getElementById('personEditModal-' + editId);
+            if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    });
+})();
 </script>
 {% endblock %}

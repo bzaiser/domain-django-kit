@@ -1,0 +1,258 @@
+<div class="modal fade" id="{{ modal_id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <form method="post" enctype="multipart/form-data" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="{% if p %}update_person{% else %}create_person{% endif %}">
+            {% if p %}<input type="hidden" name="pk" value="{{ p.id }}">{% endif %}
+            <input type="hidden" name="role_ids_present" value="1">
+            {% if can_manage_logins %}
+            <input type="hidden" name="auth_group_ids_present" value="1">
+            <input type="hidden" name="user_active_present" value="1">
+            {% endif %}
+
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title fw-bold fs-6">
+                    <i class="bi {% if p %}bi-pencil-square{% else %}bi-person-plus{% endif %} text-primary me-2"></i>
+                    {% if p %}Kontakt bearbeiten: {{ p.full_name }}{% else %}Neuen Kontakt anlegen{% endif %}
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+            </div>
+
+            <div class="modal-body p-3">
+                <ul class="nav nav-pills nav-fill bg-body-tertiary p-1 rounded-3 mb-3 small" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active py-1" data-bs-toggle="pill" data-bs-target="#{{ modal_id }}-tab1" type="button" role="tab">1. Stammdaten</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link py-1" data-bs-toggle="pill" data-bs-target="#{{ modal_id }}-tab2" type="button" role="tab">2. Organisation &amp; Rollen</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link py-1" data-bs-toggle="pill" data-bs-target="#{{ modal_id }}-tab3" type="button" role="tab">3. Foto &amp; Profil</button>
+                    </li>
+                    {% if can_manage_logins %}
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link py-1" data-bs-toggle="pill" data-bs-target="#{{ modal_id }}-tab4" type="button" role="tab"><i class="bi bi-shield-lock me-1"></i>4. Zugang &amp; Rechte</button>
+                    </li>
+                    {% endif %}
+                </ul>
+
+                <div class="tab-content">
+                    {# Tab 1: Stammdaten & Kontakt #}
+                    <div class="tab-pane fade show active" id="{{ modal_id }}-tab1" role="tabpanel">
+                        <div class="row g-2">
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold mb-1">Kontakttyp</label>
+                                <div class="btn-group btn-group-sm w-100" role="group">
+                                    <input type="radio" class="btn-check" name="contact_type" id="{{ modal_id }}-ct-person" value="person" {% if not p or p.contact_type != 'organization' %}checked{% endif %}>
+                                    <label class="btn btn-outline-primary" for="{{ modal_id }}-ct-person"><i class="bi bi-person me-1"></i>Privatperson / Ansprechpartner</label>
+                                    <input type="radio" class="btn-check" name="contact_type" id="{{ modal_id }}-ct-org" value="organization" {% if p and p.contact_type == 'organization' %}checked{% endif %}>
+                                    <label class="btn btn-outline-primary" for="{{ modal_id }}-ct-org"><i class="bi bi-building me-1"></i>Organisation / Firma / Behörde</label>
+                                </div>
+                            </div>
+                            <div class="col-4 col-md-3">
+                                <label class="form-label small mb-1">Anrede</label>
+                                <input type="text" name="salutation" class="form-control form-control-sm" value="{% if p %}{{ p.salutation }}{% endif %}" placeholder="Frau / Herr">
+                            </div>
+                            <div class="col-8 col-md-3">
+                                <label class="form-label small mb-1">Titel</label>
+                                <input type="text" name="title_prefix" class="form-control form-control-sm" value="{% if p %}{{ p.title_prefix }}{% endif %}" placeholder="Dr. / Prof.">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Vorname</label>
+                                <input type="text" name="first_name" class="form-control form-control-sm" value="{% if p %}{{ p.first_name }}{% endif %}" placeholder="Vorname">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Nachname</label>
+                                <input type="text" name="last_name" class="form-control form-control-sm" value="{% if p %}{{ p.last_name }}{% endif %}" placeholder="Nachname">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1">Firma / Organisation</label>
+                                <input type="text" name="company" class="form-control form-control-sm" value="{% if p %}{{ p.company }}{% endif %}" placeholder="z. B. Muster GmbH / Stadtverwaltung">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1">Anzeigename (optional)</label>
+                                <input type="text" name="display_name" class="form-control form-control-sm" value="{% if p %}{{ p.display_name }}{% endif %}" placeholder="Wird sonst automatisch gebildet">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1">E-Mail</label>
+                                <input type="email" name="email" class="form-control form-control-sm" value="{% if p %}{{ p.email }}{% endif %}" placeholder="name@beispiel.de">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Telefon</label>
+                                <input type="text" name="phone" class="form-control form-control-sm" value="{% if p %}{{ p.phone }}{% endif %}">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Mobil</label>
+                                <input type="text" name="mobile" class="form-control form-control-sm" value="{% if p %}{{ p.mobile }}{% endif %}">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small mb-1">Website</label>
+                                <input type="url" name="website" class="form-control form-control-sm" value="{% if p %}{{ p.website }}{% endif %}" placeholder="https://…">
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Tab 2: Organisation & Rollen #}
+                    <div class="tab-pane fade" id="{{ modal_id }}-tab2" role="tabpanel">
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1">Position / Tätigkeit</label>
+                                <input type="text" name="job_title" class="form-control form-control-sm" value="{% if p %}{{ p.job_title }}{% endif %}" placeholder="z. B. 1. Vorsitzende, Projektleitung">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1">Abteilung / Bereich</label>
+                                <input type="text" name="department" class="form-control form-control-sm" value="{% if p %}{{ p.department }}{% endif %}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1">Personengruppe</label>
+                                <select name="category_id" class="form-select form-select-sm">
+                                    <option value="">— Keine —</option>
+                                    {% for c in person_categories %}
+                                    <option value="{{ c.id }}" {% if p and p.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1">Status</label>
+                                <select name="status_id" class="form-select form-select-sm">
+                                    <option value="">— Kein Status —</option>
+                                    {% for s in person_statuses %}
+                                    <option value="{{ s.id }}" {% if p and p.status_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1">Verantwortlich / Betreuer</label>
+                                <select name="responsible_id" class="form-select form-select-sm">
+                                    <option value="">— Niemand —</option>
+                                    {% for rp in all_persons %}
+                                    {% if not p or rp.id != p.id %}
+                                    <option value="{{ rp.id }}" {% if p and p.responsible_person_id == rp.id %}selected{% endif %}>{{ rp.full_name }}</option>
+                                    {% endif %}
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 mt-2">
+                                <label class="form-label small fw-semibold mb-1">Rollen / Tätigkeiten</label>
+                                <div class="d-flex flex-wrap gap-2 p-2 border rounded-3 bg-body-tertiary">
+                                    {% for r in roles %}
+                                    <div class="form-check form-check-inline mb-0">
+                                        <input class="form-check-input" type="checkbox" name="role_ids" value="{{ r.id }}" id="{{ modal_id }}-role-{{ r.id }}"
+                                               {% if p and r in p.roles.all %}checked{% endif %}>
+                                        <label class="form-check-label small" for="{{ modal_id }}-role-{{ r.id }}">{{ r.name }}</label>
+                                    </div>
+                                    {% empty %}
+                                    <span class="text-muted small">Keine Rollen definiert.</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            <div class="col-12 mt-2">
+                                <div class="form-check form-switch p-2 ps-5 border rounded-3 bg-body-tertiary mb-0">
+                                    <input class="form-check-input" type="checkbox" name="is_public" value="1" id="{{ modal_id }}-pub" {% if p and p.is_public %}checked{% endif %}>
+                                    <label class="form-check-label small fw-semibold" for="{{ modal_id }}-pub">
+                                        <i class="bi bi-globe2 text-success me-1"></i>Öffentlich auf der Webseite sichtbar (z. B. Team / Dozenten / Ansprechpartner)
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Tab 3: Profil, Foto & Notizen #}
+                    <div class="tab-pane fade" id="{{ modal_id }}-tab3" role="tabpanel">
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1">Portraitfoto / Logo</label>
+                                <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm" data-ds-crop="profile">
+                                {% if p and p.photo %}
+                                <div class="form-check mt-1">
+                                    <input class="form-check-input" type="checkbox" name="remove_photo" value="1" id="{{ modal_id }}-rmphoto">
+                                    <label class="form-check-label small text-danger" for="{{ modal_id }}-rmphoto">Vorhandenes Bild entfernen</label>
+                                </div>
+                                {% endif %}
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Geburtstag</label>
+                                <input type="date" name="birth_date" class="form-control form-control-sm" value="{% if p and p.birth_date %}{{ p.birth_date|date:'Y-m-d' }}{% endif %}">
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Steuer- / USt-ID</label>
+                                <input type="text" name="tax_id" class="form-control form-control-sm" value="{% if p %}{{ p.tax_id }}{% endif %}">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small mb-1">Öffentliche Kurz-Bio (Webseite)</label>
+                                <textarea name="bio" rows="3" class="form-control form-control-sm" placeholder="Kurze Vorstellung für öffentliche Profilseiten…">{% if p %}{{ p.bio }}{% endif %}</textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small mb-1">Interne Notizen (nicht öffentlich)</label>
+                                <textarea name="notes" rows="3" class="form-control form-control-sm">{% if p %}{{ p.notes }}{% endif %}</textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Tab 4: Zugang & Berechtigungen (nur bei can_manage_logins) #}
+                    {% if can_manage_logins %}
+                    <div class="tab-pane fade" id="{{ modal_id }}-tab4" role="tabpanel">
+                        <div class="row g-2">
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold mb-1">Verknüpftes Benutzerkonto</label>
+                                <select name="user_id" class="form-select form-select-sm">
+                                    <option value="">— Kein Benutzerkonto —</option>
+                                    {% for u in auth_users %}
+                                    <option value="{{ u.id }}" {% if p and p.user_id == u.id %}selected{% endif %}>{{ u.username }}{% if u.email %} ({{ u.email }}){% endif %}{% if not u.is_active %} [inaktiv]{% endif %}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            {% if not p or not p.user %}
+                            <div class="col-12">
+                                <div class="form-check form-switch p-2 ps-5 border rounded-3 bg-body-tertiary">
+                                    <input class="form-check-input" type="checkbox" name="create_login" value="1" id="{{ modal_id }}-createlogin">
+                                    <label class="form-check-label small fw-semibold" for="{{ modal_id }}-createlogin">Neues Benutzerkonto direkt anlegen</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1">Benutzername (optional)</label>
+                                <input type="text" name="new_username" class="form-control form-control-sm" placeholder="sonst vorname.nachname">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1">Start-Passwort (optional)</label>
+                                <input type="text" name="new_password" class="form-control form-control-sm" placeholder="sonst automatisch generiert">
+                            </div>
+                            {% else %}
+                            <div class="col-md-6">
+                                <label class="form-label small mb-1">Neues Passwort setzen (optional)</label>
+                                <input type="password" name="new_password" class="form-control form-control-sm" autocomplete="new-password" placeholder="Leer lassen = unverändert">
+                            </div>
+                            <div class="col-md-6 d-flex align-items-end">
+                                <div class="form-check form-switch mb-1">
+                                    <input class="form-check-input" type="checkbox" name="user_is_active" value="1" id="{{ modal_id }}-uactive" {% if p.user.is_active %}checked{% endif %} {% if p.user.is_superuser or p.user.id == request.user.id %}disabled{% endif %}>
+                                    <label class="form-check-label small" for="{{ modal_id }}-uactive">Konto aktiv</label>
+                                </div>
+                            </div>
+                            {% endif %}
+                            <div class="col-12 mt-2">
+                                <label class="form-label small fw-semibold mb-1">Berechtigungsgruppen (System-Rechte)</label>
+                                <div class="d-flex flex-wrap gap-2 p-2 border rounded-3 bg-body-tertiary">
+                                    {% for g in auth_groups %}
+                                    <div class="form-check form-check-inline mb-0">
+                                        <input class="form-check-input" type="checkbox" name="auth_group_ids" value="{{ g.id }}" id="{{ modal_id }}-grp-{{ g.id }}"
+                                               {% if p and p.user and g in p.user.groups.all %}checked{% endif %}>
+                                        <label class="form-check-label small" for="{{ modal_id }}-grp-{{ g.id }}">{{ g.name }}</label>
+                                    </div>
+                                    {% empty %}
+                                    <span class="text-muted small">Keine Berechtigungsgruppen vorhanden.</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="modal-footer py-2 px-3">
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">Abbrechen</button>
+                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4"><i class="bi bi-check-lg me-1"></i>Speichern</button>
+            </div>
+        </form>
+    </div>
+</div>

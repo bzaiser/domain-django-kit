@@ -261,9 +261,14 @@ class Role(models.Model):
 
 
 class Person(models.Model):
+    CONTACT_TYPES = [
+        ("person", "Person"),
+        ("organization", "Organisation / Firma"),
+    ]
+    contact_type = models.CharField(max_length=16, choices=CONTACT_TYPES, default="person", db_index=True)
     salutation = models.CharField(max_length=30, blank=True, default="")
     title_prefix = models.CharField(max_length=40, blank=True, default="")
-    first_name = models.CharField(max_length=80)
+    first_name = models.CharField(max_length=80, blank=True, default="")
     last_name = models.CharField(max_length=80, blank=True, default="")
     display_name = models.CharField(max_length=140, blank=True, default="")
     email = models.CharField(max_length=140, blank=True, default="")
@@ -308,7 +313,33 @@ class Person(models.Model):
     def full_name(self) -> str:
         if self.display_name:
             return self.display_name
-        return f"{self.first_name} {self.last_name}".strip()
+        if self.contact_type == "organization" and self.company:
+            return self.company.strip()
+        name = f"{self.first_name} {self.last_name}".strip()
+        return name or (self.company or "").strip() or f"Kontakt #{self.pk or ''}".strip()
+
+    @property
+    def initials(self) -> str:
+        if self.contact_type == "organization" and self.company:
+            parts = [p for p in self.company.strip().split() if p]
+            if len(parts) >= 2:
+                return (parts[0][0] + parts[1][0]).upper()
+            return self.company.strip()[:2].upper()
+        if self.first_name and self.last_name:
+            return (self.first_name[0] + self.last_name[0]).upper()
+        fn = self.full_name
+        parts = [p for p in fn.split() if p]
+        if len(parts) >= 2:
+            return (parts[0][0] + parts[-1][0]).upper()
+        return fn[:2].upper() or "?"
+
+    @property
+    def primary_address(self):
+        addrs = list(self.addresses.all())
+        for a in addrs:
+            if a.is_primary:
+                return a
+        return addrs[0] if addrs else None
 
     def __str__(self):
         return self.full_name

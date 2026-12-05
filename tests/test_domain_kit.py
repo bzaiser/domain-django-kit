@@ -773,6 +773,64 @@ class DomainKitTests(TestCase):
         self.assertEqual(self.client.get(f"/domain/documents/{doc_person.id}/preview/").status_code, 403)
         self.assertEqual(self.client.get(f"/domain/documents/{doc_general.id}/preview/").status_code, 200)
 
+    def test_crm_redesign_org_type_filters_drawer_vcard_and_sensitive_docs(self):
+        from domain_kit.models import Address, DomainGroupPermission
+
+        self.client.force_login(self.admin)
+        # 1. Create organization without first_name
+        res_create = self.client.post("/domain/persons/", {
+            "action": "create_person",
+            "contact_type": "organization",
+            "company": "Muster Druckerei GmbH",
+            "email": "info@muster-druck.de",
+            "phone": "07191-12345",
+            "is_public": "1",
+        })
+        self.assertEqual(res_create.status_code, 302)
+        org = Person.objects.get(company="Muster Druckerei GmbH")
+        self.assertEqual(org.contact_type, "organization")
+        self.assertEqual(org.full_name, "Muster Druckerei GmbH")
+
+        Address.objects.create(person=org, label="Hauptsitz", street="Industriestr. 5", postal_code="71546", city="Aspach")
+        Document.objects.create(title="Geheimer Lieferantenvertrag", topic="person", person=org)
+
+        # 2. Filters: contact_type, letter, visibility, cards view
+        r_org = self.client.get("/domain/persons/?contact_type=organization&letter=M&visibility=public&view=cards")
+        self.assertEqual(r_org.status_code, 200)
+        self.assertContains(r_org, "Muster Druckerei GmbH")
+        self.assertContains(r_org, "71546 Aspach")
+
+        # 3. 360° Drawer for admin shows address & sensitive doc
+        r_drw_adm = self.client.get(f"/domain/persons/{org.id}/drawer/")
+        self.assertEqual(r_drw_adm.status_code, 200)
+        self.assertContains(r_drw_adm, "Industriestr. 5")
+        self.assertContains(r_drw_adm, "Geheimer Lieferantenvertrag")
+
+        # 4. 360° Drawer for non-sensitive reader hides sensitive person doc
+        g_read, _ = Group.objects.get_or_create(name="Schriftführer")
+        DomainGroupPermission.objects.update_or_create(group=g_read, module_key="persons", defaults={"access_level": "read"})
+        u_read = User.objects.create_user(username="drawer_reader", password="pw")
+        u_read.groups.add(g_read)
+        self.client.force_login(u_read)
+        r_drw_read = self.client.get(f"/domain/persons/{org.id}/drawer/")
+        self.assertEqual(r_drw_read.status_code, 200)
+        self.assertContains(r_drw_read, "Industriestr. 5")
+        self.assertNotContains(r_drw_read, "Geheimer Lieferantenvertrag")
+
+        # 5. Single & bulk vCard export
+        r_vcf = self.client.get(f"/domain/persons/{org.id}/vcard/")
+        self.assertEqual(r_vcf.status_code, 200)
+        self.assertIn("text/vcard", r_vcf["Content-Type"])
+        vcf_txt = r_vcf.content.decode("utf-8")
+        self.assertIn("BEGIN:VCARD", vcf_txt)
+        self.assertIn("FN:Muster Druckerei GmbH", vcf_txt)
+        self.assertIn("Industriestr. 5", vcf_txt)
+        self.assertIn("END:VCARD", vcf_txt)
+
+        r_bulk = self.client.get(f"/domain/persons/vcard/?ids={org.id}")
+        self.assertEqual(r_bulk.status_code, 200)
+        self.assertIn("FN:Muster Druckerei GmbH", r_bulk.content.decode("utf-8"))
+
 
 if __name__ == "__main__":
     from django.test.runner import DiscoverRunner
