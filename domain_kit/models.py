@@ -448,3 +448,52 @@ class Document(models.Model):
 
     def __str__(self):
         return f"{self.title} ({self.topic})"
+
+
+GLOSSARY_SCOPE_CHOICES = [
+    ("general", "Allgemein"),
+    ("domain", "Stammdaten & Personen"),
+    ("calendar", "Kalender & Programme"),
+    ("portfolio", "Schaufenster / Galerie"),
+    ("lists", "Listen & Formulare"),
+    ("website", "Webseite & Design"),
+    ("finance", "Finanzen"),
+]
+
+
+class GlossaryTerm(models.Model):
+    """App-configurable terminology mapping and plain-language glossary for UI & Help."""
+
+    _CACHE_KEY = "domain_kit:GlossaryTerm:map"
+
+    key = models.SlugField(max_length=64, unique=True)
+    label = models.CharField(max_length=80)
+    plural_label = models.CharField(max_length=80, blank=True, default="")
+    description = models.TextField(blank=True, default="")
+    scope = models.CharField(max_length=24, choices=GLOSSARY_SCOPE_CHOICES, default="general", db_index=True)
+    show_in_help = models.BooleanField(default=True)
+    position = models.PositiveIntegerField(default=10)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["scope", "position", "label", "key"]
+
+    @classmethod
+    def invalidate_cache(cls):
+        try:
+            from django.core.cache import cache
+            cache.delete(cls._CACHE_KEY)
+        except Exception:
+            pass
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        self.invalidate_cache()
+
+    def delete(self, *args, **kwargs):
+        res = super().delete(*args, **kwargs)
+        self.invalidate_cache()
+        return res
+
+    def __str__(self):
+        return f"{self.key}: {self.label}"

@@ -160,11 +160,15 @@ def seed_domain_defaults(db_alias: str = "default") -> dict:
         ("Archiviert", "global", 1, "bi-archive", 100, True),
     ]
     for name, scope, color, icon, pos, is_final in default_statuses:
-        Status.objects.using(db_alias).get_or_create(
-            name=name,
-            scope=scope,
-            defaults={"color_state": color, "icon": icon, "position": pos, "is_final": is_final},
-        )
+        if not Status.objects.using(db_alias).filter(name=name, scope=scope).exists():
+            Status.objects.using(db_alias).create(
+                name=name,
+                scope=scope,
+                color_state=color,
+                icon=icon,
+                position=pos,
+                is_final=is_final,
+            )
 
     # 3. Categories by purpose
     default_categories = [
@@ -338,3 +342,225 @@ def purge_module_data(module_key: str) -> int:
         c4, _ = Role.objects.all().delete()
         return c1 + c2 + c3 + c4
     return 0
+
+
+GLOSSARY_PRESET_LABELS = [
+    ("general", "Standard (Neutral)"),
+    ("kunstverein", "Kunstverein / Kultur & Galerie"),
+    ("verein", "Verein / Club (allgemein)"),
+    ("business", "Dienstleister / Praxis / Betrieb"),
+]
+
+# Base 25 terms: 8 active UI-label mappings + 17 explanatory program-logic terms
+_BASE_GLOSSARY_TERMS = [
+    # --- A. Active UI-Labels ---
+    ("portfolio_title", "Mein Schaufenster", "Schaufenster", "portfolio", 10,
+     "Persönlicher Bereich jedes Mitglieds für eigene Einträge mit wählbarer Sichtbarkeit (Entwurf, Intern oder Öffentlich)."),
+    ("portfolio_item", "Beitrag", "Beiträge", "portfolio", 20,
+     "Ein einzelner Eintrag im persönlichen Schaufenster (Hauptbild + optionale Detailfotos)."),
+    ("portfolio_creator", "Mitglied", "Mitglieder", "portfolio", 30,
+     "Urheber bzw. Eigentümer eines Eintrags im Schaufenster."),
+    ("portfolio_gallery", "Interne Galerie", "Interne Galerien", "portfolio", 40,
+     "Gemeinsame Übersicht aller intern freigegebenen Mitglieder-Beiträge."),
+    ("offering", "Angebot", "Angebote", "calendar", 10,
+     "Wiederverwendbare Beschreibung mit Text, Bild, Preisen und Leitung; daraus werden per Klick konkrete Termine erzeugt."),
+    ("program", "Angebotskatalog", "Programme", "calendar", 20,
+     "Bündelt mehrere Angebote zu einem Katalog für die öffentliche Webseite und das Druck-PDF."),
+    ("instructor", "Leitung", "Leitungen", "calendar", 30,
+     "Leitende Person eines Angebots; kann eigene Angebote einreichen und über die Termin-Abrechnung vergütet werden."),
+    ("asset", "Ressource / Inventar", "Ressourcen & Inventar", "domain", 10,
+     "Gegenstände, Räume, Geräte oder Ausleih-Materialien der Organisation (z. B. Beamer, Raum, Werkzeug)."),
+    # --- B. Explanatory Program-Logic Terms ---
+    ("stammdaten", "Stammdaten", "Stammdaten", "domain", 20,
+     "Zentrale Grundbegriffe (Kategorien, Status, Einheiten, Rollen und dieses Glossar), die in der gesamten App wiederverwendet werden."),
+    ("scope", "Geltungsbereich (Scope)", "Geltungsbereiche", "domain", 30,
+     "Legt fest, wo eine Kategorie oder ein Status erscheint (z. B. nur bei Personen, nur bei Dokumenten oder überall)."),
+    ("rolle_vs_gruppe", "Rolle vs. Benutzergruppe", "Rollen & Gruppen", "domain", 40,
+     "Eine Rolle (z. B. Vorstand, Leitung) beschreibt die fachliche Funktion (auch öffentlich sichtbar). Eine Benutzergruppe steuert die Zugriffsrechte beim Login."),
+    ("collection", "Liste / Sammlung", "Listen & Sammlungen", "lists", 10,
+     "Strukturierter Behälter für zusammengehörige Einträge (z. B. News, Fotoalbum, Sitzungsprotokolle oder Formular-Eingänge)."),
+    ("form_inbox", "Formular-Eingang (Inbox)", "Formular-Eingänge", "lists", 20,
+     "Automatischer Posteingang für Online-Formulare von der Webseite (z. B. Anmeldungen, Anfragen) mit Status-Workflow (Offen → Bestätigt → Bezahlt)."),
+    ("visibility", "Sichtbarkeit (Entwurf / Intern / Öffentlich / Archiv)", "Sichtbarkeiten", "lists", 30,
+     "Steuert, wer einen Eintrag sieht: Entwurf (nur selbst), Intern (alle eingeloggten Mitglieder), Öffentlich (auf der Webseite) oder Archiv."),
+    ("event_billing", "Termin-Abrechnung & Gutschrift", "Termin-Abrechnungen", "calendar", 40,
+     "Übersicht der Teilnehmer, bezahlten Gebühren und Honorar-Abrechnung (inkl. Gutschrift-PDF) pro Kurstermin."),
+    ("page_block", "Seitenblock (Baustein)", "Seitenblöcke", "website", 10,
+     "Einzelner Abschnitt einer Webseite (z. B. Hero, Text & Bild, Terminliste, Galerie), der frei sortiert und im 12-Spalten-Raster aufgeteilt wird."),
+    ("block_anchor", "Sprungmarke / Anker (#...)", "Sprungmarken", "website", 20,
+     "Kurzer Name für einen Abschnitt (z. B. kontakt), um direkt dorthin zu verlinken (z. B. /seite/ueber-uns/#kontakt)."),
+    ("cockpit", "Redaktions-Cockpit", "Redaktions-Cockpit", "website", 30,
+     "Vereinfachte Arbeitsfläche für Redakteure und Presse zum schnellen Pflegen von News, Fotos und Texten."),
+    ("print_studio", "Druck-Studio / PDF-Builder", "Druck-Studio", "website", 40,
+     "Werkzeug zum Gestalten, Sortieren und Drucken/Exportieren des Programms als Broschüre oder PDF."),
+    ("cta_vs_action", "CTA-Button & Aktionslink", "CTA & Aktionslinks", "website", 50,
+     "CTA = hervorgehobener Button direkt im Web-Menü (z. B. Kontakt). Aktionslink = zusätzliche dezente Zeile über oder unter dem Menü (z. B. Spenden)."),
+    ("mediathek", "Mediathek", "Mediathek", "website", 60,
+     "Zentrale Bild- und Medienverwaltung mit automatischer WebP-Optimierung und Urheberrechts-/Lizenznachweis."),
+    ("branding", "Organisation & Branding", "Branding", "website", 70,
+     "Zentrale Identitätsdaten (Name, Logo, Adresse, Kurztext „Über uns“, Presse-Kontakt) für Webseite, Impressum und PDF-Rückseite."),
+    ("ledger", "Kassenbuch (Journal)", "Kassenbuch", "finance", 10,
+     "Revisionssichere Erfassung aller Einnahmen und Ausgaben mit Beleg-Upload und Storno-Funktion statt Löschen."),
+    ("privacy_gate", "Datenschutz-Einwilligungen", "Datenschutz-Einwilligungen", "general", 10,
+     "Persönliche Opt-in-Schalter für öffentliche Sichtbarkeit (Profil, Fotos, Beiträge, Newsletter); jede Änderung wird nach Art. 7 DSGVO protokolliert."),
+    ("orphan_cleanup", "Speicher- & Orphan-Bereinigung", "Orphan-Bereinigung", "general", 20,
+     "Prüft auf verwaiste Mediendateien (nirgends mehr verlinkt, älter als 24 Std.) und abgelaufene Sitzungen; löscht erst nach Bestätigung."),
+]
+
+_PRESET_OVERRIDES = {
+    "kunstverein": {
+        "portfolio_title": ("Meine Werke", "Meine Werke",
+            "Persönlicher Bereich jedes Mitglieds für eigene Kunstwerke mit Sichtbarkeit Entwurf, Nur für Mitglieder (Vereins-Galerie) oder Öffentlich."),
+        "portfolio_item": ("Kunstwerk", "Kunstwerke",
+            "Jeder Eintrag = ein Kunstwerk (z. B. Hauptansicht + Signatur/Nahaufnahme)."),
+        "portfolio_creator": ("Künstler", "Künstler",
+            "Künstler bzw. Vereinsmitglied als Urheber eines Werks."),
+        "portfolio_gallery": ("Vereins-Galerie", "Vereins-Galerie",
+            "Gemeinsame Galerie aller intern für Vereinsmitglieder freigegebenen Kunstwerke."),
+        "offering": ("Kursvorlage", "Kursvorlagen",
+            "Wiederverwendbare Kursbeschreibung mit Text, Bild, Preisen und Dozent; daraus entstehen konkrete Kurstermine."),
+        "program": ("Jahresprogramm", "Programme",
+            "Bündelt mehrere Kurse und Workshops zu einem Programm (z. B. Jahresprogramm oder Sommerferienprogramm) für Webseite & Broschüren-PDF."),
+        "instructor": ("Dozent", "Dozenten",
+            "Kursleitung eines Angebots; kann eigene Kurse einreichen und über die Honorar-Abrechnung vergütet werden."),
+        "asset": ("Inventar & Räume (Assets)", "Inventar & Räume",
+            "Gegenstände, Räume, Geräte oder Ausleih-Materialien des Vereins (z. B. Beamer, Atelier, Brennofen)."),
+        "branding": ("Verein & Branding", "Verein & Branding",
+            "Zentrale Vereinsdaten (Name, Logo, Adresse, Kurztext „Über uns“, Presse-Kontakt) für Webseite, Impressum und PDF-Rückseite."),
+    },
+    "verein": {
+        "portfolio_gallery": ("Vereins-Galerie", "Vereins-Galerie",
+            "Gemeinsame Übersicht aller intern freigegebenen Vereins-Beiträge."),
+        "program": ("Jahresprogramm", "Programme",
+            "Bündelt mehrere Vereinsangebote zu einem Jahresprogramm für Webseite und Druck-PDF."),
+        "instructor": ("Übungsleiter", "Übungsleiter",
+            "Leitende Person eines Vereinsangebots."),
+        "branding": ("Verein & Branding", "Verein & Branding",
+            "Zentrale Vereinsdaten (Name, Logo, Adresse, Kurztext „Über uns“, Presse-Kontakt)."),
+    },
+    "business": {
+        "portfolio_title": ("Referenzen", "Referenzen",
+            "Persönliche oder geschäftliche Referenzprojekte mit wählbarer Sichtbarkeit."),
+        "portfolio_item": ("Projekt", "Projekte",
+            "Ein einzelnes Referenzprojekt mit Hauptbild und Detailaufnahmen."),
+        "portfolio_creator": ("Ansprechpartner", "Ansprechpartner",
+            "Zuständige Person für ein Referenzprojekt."),
+        "offering": ("Leistung", "Leistungen",
+            "Wiederverwendbare Leistungsbeschreibung mit Konditionen und Zuständigkeit."),
+        "instructor": ("Berater / Leitung", "Berater",
+            "Zuständige Fachkraft für eine Leistung oder einen Termin."),
+    },
+}
+
+
+def get_glossary_map() -> dict:
+    """Return cached dict {key: {label, plural_label, description, scope, show_in_help}}."""
+    from .models import GlossaryTerm
+    try:
+        from django.core.cache import cache
+        cached = cache.get(GlossaryTerm._CACHE_KEY)
+        if cached is not None:
+            return cached
+    except Exception:
+        cache = None
+
+    data = {}
+    try:
+        for row in GlossaryTerm.objects.all().values(
+            "key", "label", "plural_label", "description", "scope", "show_in_help", "position"
+        ):
+            data[row["key"]] = {
+                "label": row["label"],
+                "plural_label": row["plural_label"] or row["label"],
+                "description": row["description"],
+                "scope": row["scope"],
+                "show_in_help": bool(row["show_in_help"]),
+                "position": row["position"],
+            }
+    except Exception:
+        return {}
+
+    if cache is not None:
+        try:
+            cache.set(GlossaryTerm._CACHE_KEY, data, 60)
+        except Exception:
+            pass
+    return data
+
+
+def get_term(key: str, default: str = "", plural: bool = False) -> str:
+    entry = get_glossary_map().get(key)
+    if not entry:
+        return default
+    if plural:
+        return entry.get("plural_label") or entry.get("label") or default
+    return entry.get("label") or default
+
+
+def get_term_description(key: str, default: str = "") -> str:
+    entry = get_glossary_map().get(key)
+    if not entry:
+        return default
+    return entry.get("description") or default
+
+
+def get_help_glossary_items() -> list[dict]:
+    """Return glossary terms marked for Help Center, grouped-ready and ordered."""
+    from .models import GLOSSARY_SCOPE_CHOICES, GlossaryTerm
+
+    scope_labels = dict(GLOSSARY_SCOPE_CHOICES)
+    items = []
+    try:
+        for t in GlossaryTerm.objects.filter(show_in_help=True).order_by("scope", "position", "label"):
+            items.append({
+                "key": t.key,
+                "label": t.label,
+                "plural_label": t.plural_label,
+                "description": t.description,
+                "scope": t.scope,
+                "scope_label": scope_labels.get(t.scope, t.scope),
+            })
+    except Exception:
+        pass
+    return items
+
+
+def apply_glossary_preset(profile: str = "general", overwrite: bool = True) -> int:
+    """Seed or update GlossaryTerm entries for a preset profile ('general', 'kunstverein', 'verein', 'business')."""
+    from .models import GlossaryTerm
+
+    prof = (profile or "general").strip().lower()
+    overrides = _PRESET_OVERRIDES.get(prof, {})
+    count = 0
+    for key, label, plural_label, scope, pos, desc in _BASE_GLOSSARY_TERMS:
+        if key in overrides:
+            label, plural_label, desc = overrides[key]
+        if overwrite:
+            GlossaryTerm.objects.update_or_create(
+                key=key,
+                defaults={
+                    "label": label,
+                    "plural_label": plural_label,
+                    "description": desc,
+                    "scope": scope,
+                    "position": pos,
+                    "show_in_help": True,
+                },
+            )
+            count += 1
+        else:
+            _, created = GlossaryTerm.objects.get_or_create(
+                key=key,
+                defaults={
+                    "label": label,
+                    "plural_label": plural_label,
+                    "description": desc,
+                    "scope": scope,
+                    "position": pos,
+                    "show_in_help": True,
+                },
+            )
+            if created:
+                count += 1
+    GlossaryTerm.invalidate_cache()
+    return count

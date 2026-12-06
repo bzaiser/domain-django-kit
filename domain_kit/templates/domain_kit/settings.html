@@ -53,6 +53,11 @@
             <i class="bi bi-person-badge me-1"></i> 5. Ämter / Tätigkeiten
         </a>
     </li>
+    <li class="nav-item">
+        <a class="nav-link {% if active_tab == 'glossary' %}active{% endif %}" href="?tab=glossary">
+            <i class="bi bi-book me-1"></i> 6. Begriffe &amp; Glossar
+        </a>
+    </li>
 </ul>
 
 <div class="ds-tab-panel">
@@ -404,6 +409,132 @@ document.addEventListener('click', function (e) {
                 {% endfor %}
             </tbody>
         </table>
+    </div>
+</div>
+{% elif active_tab == 'glossary' %}
+<div class="card shadow-sm">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-semibold"><i class="bi bi-book me-1"></i> Begriffe &amp; Glossar (App-Wortschatz &amp; Hilfe-Erklärungen)</span>
+        <form method="get" class="d-flex align-items-center gap-2">
+            <input type="hidden" name="tab" value="glossary">
+            <select name="gscope" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">Alle Bereiche</option>
+                {% for sk, sl in glossary_scope_choices %}
+                <option value="{{ sk }}" {% if glossary_scope_filter == sk %}selected{% endif %}>{{ sl }}</option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+    <div class="card-body">
+        <div class="alert alert-light border small mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>Hier passen Sie Fachbegriffe (z. B. <em>Kunstwerk</em>, <em>Dozent</em>, <em>Meine Werke</em>) an Ihre Organisation an und erklären Programmlogik-Begriffe automatisch im <strong>Hilfe-Center</strong>.</span>
+            {% if can_write %}
+            <form method="post" class="d-flex flex-wrap align-items-center gap-2">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="apply_glossary_preset">
+                <select name="preset" class="form-select form-select-sm w-auto">
+                    {% for pk, pl in glossary_preset_choices %}
+                    <option value="{{ pk }}">{{ pl }}</option>
+                    {% endfor %}
+                </select>
+                <div class="form-check form-check-inline mb-0">
+                    <input class="form-check-input" type="checkbox" name="overwrite" value="1" id="idGlossaryOverwrite">
+                    <label class="form-check-label small" for="idGlossaryOverwrite">Bestehende überschreiben</label>
+                </div>
+                <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-3">Vorlage laden</button>
+            </form>
+            {% endif %}
+        </div>
+
+        {% if can_write %}
+        <form method="post" class="row g-2 mb-3 pb-3 border-bottom align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_glossary">
+            <div class="col-md-2"><label class="form-label small mb-0">Schlüssel (Key)</label><input type="text" name="key" class="form-control form-control-sm font-monospace" placeholder="z. B. portfolio_item" required></div>
+            <div class="col-md-2"><label class="form-label small mb-0">Begriff (Singular)</label><input type="text" name="label" class="form-control form-control-sm" placeholder="z. B. Kunstwerk" required></div>
+            <div class="col-md-2"><label class="form-label small mb-0">Plural (optional)</label><input type="text" name="plural_label" class="form-control form-control-sm" placeholder="z. B. Kunstwerke"></div>
+            <div class="col-md-2"><label class="form-label small mb-0">Bereich</label>
+                <select name="scope" class="form-select form-select-sm">
+                    {% for sk, sl in glossary_scope_choices %}<option value="{{ sk }}">{{ sl }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3"><label class="form-label small mb-0">Erklärung (für Hilfe &amp; Tooltips)</label><input type="text" name="description" class="form-control form-control-sm" placeholder="Kurz und verständlich erklären…"></div>
+            <div class="col-md-1 d-flex align-items-center gap-1">
+                <input type="hidden" name="show_in_help" value="1">
+                <button type="submit" class="btn btn-sm btn-primary w-100 rounded-pill">+</button>
+            </div>
+        </form>
+        {% endif %}
+
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Schlüssel</th>
+                        <th>Begriff / Plural</th>
+                        <th>Bereich</th>
+                        <th>Erklärung</th>
+                        <th class="text-center">Hilfe</th>
+                        <th class="text-end">Aktion</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for g in glossary_terms %}
+                    <tr>
+                        <td class="small font-monospace text-muted">{{ g.key }}</td>
+                        <td class="small">
+                            {% if can_write %}
+                            <form method="post" id="glForm-{{ g.id }}" class="d-flex flex-column gap-1">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="update_glossary">
+                                <input type="hidden" name="pk" value="{{ g.id }}">
+                                <input type="hidden" name="position" value="{{ g.position }}">
+                                <input type="text" name="label" value="{{ g.label }}" class="form-control form-control-sm fw-semibold" required>
+                                <input type="text" name="plural_label" value="{{ g.plural_label }}" class="form-control form-control-sm" placeholder="Plural">
+                            </form>
+                            {% else %}
+                            <div class="fw-semibold">{{ g.label }}</div>
+                            {% if g.plural_label %}<div class="text-muted">{{ g.plural_label }}</div>{% endif %}
+                            {% endif %}
+                        </td>
+                        <td class="small">
+                            {% if can_write %}
+                            <select name="scope" form="glForm-{{ g.id }}" class="form-select form-select-sm">
+                                {% for sk, sl in glossary_scope_choices %}
+                                <option value="{{ sk }}" {% if g.scope == sk %}selected{% endif %}>{{ sl }}</option>
+                                {% endfor %}
+                            </select>
+                            {% else %}
+                            {{ g.get_scope_display }}
+                            {% endif %}
+                        </td>
+                        <td class="small" style="min-width: 260px;">
+                            {% if can_write %}
+                            <textarea name="description" form="glForm-{{ g.id }}" rows="2" class="form-control form-control-sm">{{ g.description }}</textarea>
+                            {% else %}
+                            {{ g.description }}
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            {% if can_write %}
+                            <input type="checkbox" name="show_in_help" form="glForm-{{ g.id }}" value="1" class="form-check-input" {% if g.show_in_help %}checked{% endif %}>
+                            {% else %}
+                            {% if g.show_in_help %}<i class="bi bi-check-circle text-success"></i>{% else %}—{% endif %}
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            {% if can_write %}
+                            <button type="submit" form="glForm-{{ g.id }}" class="btn btn-sm btn-outline-primary rounded-pill" title="Speichern"><i class="bi bi-check-lg"></i></button>
+                            <form method="post" class="d-inline" onsubmit="return confirm('Begriff „{{ g.label|escapejs }}“ entfernen?');">{% csrf_token %}<input type="hidden" name="action" value="delete_glossary"><input type="hidden" name="pk" value="{{ g.id }}"><button type="submit" class="btn btn-sm btn-outline-danger rounded-pill" title="Löschen"><i class="bi bi-trash"></i></button></form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center text-muted py-4">Noch keine Begriffe angelegt. Oben einfach eine Branchen-Vorlage laden!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 {% endif %}

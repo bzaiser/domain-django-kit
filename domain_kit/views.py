@@ -1135,6 +1135,43 @@ def settings_page_view(request):
             Role.objects.filter(pk=request.POST.get("pk")).delete()
             return redirect(f"{request.path}?tab=roles")
 
+        if action == "apply_glossary_preset":
+            from .services import apply_glossary_preset
+            preset = (request.POST.get("preset") or "general").strip()
+            overwrite = request.POST.get("overwrite") in ("1", "on", "true")
+            cnt = apply_glossary_preset(preset, overwrite=overwrite)
+            messages.success(request, f"Glossar-Vorlage „{preset}“ angewendet ({cnt} Einträge aktualisiert/angelegt).")
+            return redirect(f"{request.path}?tab=glossary")
+
+        if action in ("create_glossary", "update_glossary"):
+            from django.utils.text import slugify
+            from .models import GLOSSARY_SCOPE_CHOICES, GlossaryTerm
+            valid_scopes = {k for k, _ in GLOSSARY_SCOPE_CHOICES}
+            if action == "update_glossary":
+                gt = get_object_or_404(GlossaryTerm, pk=request.POST.get("pk"))
+            else:
+                raw_key = slugify(request.POST.get("key") or request.POST.get("label") or "")[:64]
+                if not raw_key:
+                    messages.error(request, "Bitte einen gültigen Schlüssel oder Begriff angeben.")
+                    return redirect(f"{request.path}?tab=glossary")
+                gt, _ = GlossaryTerm.objects.get_or_create(key=raw_key, defaults={"label": raw_key})
+            gt.label = (request.POST.get("label") or gt.key).strip()[:80]
+            gt.plural_label = (request.POST.get("plural_label") or "").strip()[:80]
+            gt.description = (request.POST.get("description") or "").strip()[:1000]
+            sc = (request.POST.get("scope") or "general").strip()
+            gt.scope = sc if sc in valid_scopes else "general"
+            gt.position = _to_int(request.POST.get("position"), 10)
+            gt.show_in_help = bool(request.POST.get("show_in_help"))
+            gt.save()
+            messages.success(request, f"Begriff „{gt.label}“ gespeichert.")
+            return redirect(f"{request.path}?tab=glossary")
+
+        if action == "delete_glossary":
+            from .models import GlossaryTerm
+            GlossaryTerm.objects.filter(pk=request.POST.get("pk")).delete()
+            messages.success(request, "Glossar-Eintrag entfernt.")
+            return redirect(f"{request.path}?tab=glossary")
+
     ensure_group_permission_rows()
     groups = list(Group.objects.all().order_by("name"))
     perm_lookup = {
@@ -1191,6 +1228,14 @@ def settings_page_view(request):
         rl.color_label = state_labels.get(rl.color_state, f"Farbe {rl.color_state}")
     state_labels_items = [(str(i), state_labels.get(i, f"Farbe {i}")) for i in range(1, 9)]
 
+    from .models import GLOSSARY_SCOPE_CHOICES, GlossaryTerm
+    from .services import GLOSSARY_PRESET_LABELS
+
+    glossary_scope_filter = (request.GET.get("gscope") or "").strip()
+    glossary_qs = GlossaryTerm.objects.all()
+    if glossary_scope_filter:
+        glossary_qs = glossary_qs.filter(scope=glossary_scope_filter)
+
     return render(
         request,
         "domain_kit/settings.html",
@@ -1213,6 +1258,10 @@ def settings_page_view(request):
             "roles": roles_list,
             "role_categories": Category.for_purpose("person", "general"),
             "state_labels_items": state_labels_items,
+            "glossary_terms": list(glossary_qs),
+            "glossary_scope_choices": GLOSSARY_SCOPE_CHOICES,
+            "glossary_scope_filter": glossary_scope_filter,
+            "glossary_preset_choices": GLOSSARY_PRESET_LABELS,
         },
     )
 
