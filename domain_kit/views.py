@@ -1236,6 +1236,26 @@ def settings_page_view(request):
     if glossary_scope_filter:
         glossary_qs = glossary_qs.filter(scope=glossary_scope_filter)
 
+    group_rows = []
+    for g in groups:
+        g_mods = []
+        active_cnt = 0
+        for mod_key, mod_label in MODULE_CHOICES:
+            lvl = perm_lookup.get((g.id, mod_key), "none")
+            if lvl and lvl != "none":
+                active_cnt += 1
+            g_mods.append({
+                "key": mod_key,
+                "label": mod_label,
+                "enabled": solo.is_module_enabled(mod_key),
+                "level": lvl,
+            })
+        group_rows.append({
+            "group": g,
+            "modules": g_mods,
+            "active_count": active_cnt,
+        })
+
     return render(
         request,
         "domain_kit/settings.html",
@@ -1244,6 +1264,7 @@ def settings_page_view(request):
             "is_admin": is_admin,
             "can_write": can_write,
             "module_rows": module_rows,
+            "group_rows": group_rows,
             "groups": groups,
             "access_choices": ACCESS_CHOICES,
             "purpose_choices": PURPOSE_CHOICES,
