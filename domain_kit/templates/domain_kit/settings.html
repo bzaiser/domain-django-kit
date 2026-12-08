@@ -588,7 +588,12 @@ document.addEventListener('click', function (e) {
                     {% for sk, sl in glossary_scope_choices %}<option value="{{ sk }}">{{ sl }}</option>{% endfor %}
                 </select>
             </div>
-            <div class="col-md-3"><label class="form-label small mb-0">Erklärung (für Hilfe &amp; Tooltips)</label><input type="text" name="description" class="form-control form-control-sm" placeholder="Kurz und verständlich erklären…"></div>
+            <div class="col-md-2"><label class="form-label small mb-0">Sichtbarkeit (Hilfe)</label>
+                <select name="help_audience" class="form-select form-select-sm">
+                    {% for ak, al in glossary_audience_choices %}<option value="{{ ak }}">{{ al }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-1"><label class="form-label small mb-0">Erklärung</label><input type="text" name="description" class="form-control form-control-sm" placeholder="Kurz erklären…"></div>
             <div class="col-md-1 d-flex align-items-center gap-1">
                 <input type="hidden" name="show_in_help" value="1">
                 <button type="submit" class="btn btn-sm btn-primary w-100 rounded-pill">+</button>
@@ -603,6 +608,7 @@ document.addEventListener('click', function (e) {
                         <th>Schlüssel</th>
                         <th>Begriff / Plural</th>
                         <th>Bereich</th>
+                        <th>Sichtbarkeit (Hilfe)</th>
                         <th>Erklärung</th>
                         <th class="text-center">Hilfe</th>
                         <th class="text-end">Aktion</th>
@@ -638,7 +644,18 @@ document.addEventListener('click', function (e) {
                             {{ g.get_scope_display }}
                             {% endif %}
                         </td>
-                        <td class="small" style="min-width: 260px;">
+                        <td class="small">
+                            {% if can_write %}
+                            <select name="help_audience" form="glForm-{{ g.id }}" class="form-select form-select-sm">
+                                {% for ak, al in glossary_audience_choices %}
+                                <option value="{{ ak }}" {% if g.help_audience == ak %}selected{% endif %}>{{ al }}</option>
+                                {% endfor %}
+                            </select>
+                            {% else %}
+                            {{ g.get_help_audience_display }}
+                            {% endif %}
+                        </td>
+                        <td class="small" style="min-width: 240px;">
                             {% if can_write %}
                             <textarea name="description" form="glForm-{{ g.id }}" rows="2" class="form-control form-control-sm">{{ g.description }}</textarea>
                             {% else %}
@@ -660,7 +677,7 @@ document.addEventListener('click', function (e) {
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="6" class="text-center text-muted py-4">Noch keine Begriffe angelegt. Oben einfach eine Branchen-Vorlage laden!</td></tr>
+                    <tr><td colspan="7" class="text-center text-muted py-4">Noch keine Begriffe angelegt. Oben einfach eine Branchen-Vorlage laden!</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

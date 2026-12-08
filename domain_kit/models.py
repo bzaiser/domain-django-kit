@@ -460,6 +460,12 @@ GLOSSARY_SCOPE_CHOICES = [
     ("finance", "Finanzen"),
 ]
 
+GLOSSARY_AUDIENCE_CHOICES = [
+    ("all", "Alle Benutzer"),
+    ("role", "Passender Bereich / Fachrolle"),
+    ("admin", "Nur Admins / Vorstand"),
+]
+
 
 class GlossaryTerm(models.Model):
     """App-configurable terminology mapping and plain-language glossary for UI & Help."""
@@ -471,6 +477,12 @@ class GlossaryTerm(models.Model):
     plural_label = models.CharField(max_length=80, blank=True, default="")
     description = models.TextField(blank=True, default="")
     scope = models.CharField(max_length=24, choices=GLOSSARY_SCOPE_CHOICES, default="general", db_index=True)
+    help_audience = models.CharField(
+        max_length=16,
+        choices=GLOSSARY_AUDIENCE_CHOICES,
+        default="all",
+        db_index=True,
+    )
     show_in_help = models.BooleanField(default=True)
     position = models.PositiveIntegerField(default=10)
     updated_at = models.DateTimeField(auto_now=True)

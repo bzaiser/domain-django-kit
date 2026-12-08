@@ -453,8 +453,28 @@ _PRESET_OVERRIDES = {
 }
 
 
+_DEFAULT_GLOSSARY_AUDIENCES = {
+    "asset": "role",
+    "collection": "role",
+    "form_inbox": "role",
+    "event_billing": "role",
+    "page_block": "role",
+    "block_anchor": "role",
+    "cockpit": "role",
+    "print_studio": "role",
+    "cta_vs_action": "role",
+    "mediathek": "role",
+    "branding": "role",
+    "ledger": "role",
+    "stammdaten": "admin",
+    "scope": "admin",
+    "rolle_vs_gruppe": "admin",
+    "orphan_cleanup": "admin",
+}
+
+
 def get_glossary_map() -> dict:
-    """Return cached dict {key: {label, plural_label, description, scope, show_in_help}}."""
+    """Return cached dict {key: {label, plural_label, description, scope, help_audience, show_in_help}}."""
     from .models import GlossaryTerm
     try:
         from django.core.cache import cache
@@ -467,13 +487,14 @@ def get_glossary_map() -> dict:
     data = {}
     try:
         for row in GlossaryTerm.objects.all().values(
-            "key", "label", "plural_label", "description", "scope", "show_in_help", "position"
+            "key", "label", "plural_label", "description", "scope", "help_audience", "show_in_help", "position"
         ):
             data[row["key"]] = {
                 "label": row["label"],
                 "plural_label": row["plural_label"] or row["label"],
                 "description": row["description"],
                 "scope": row["scope"],
+                "help_audience": row.get("help_audience") or "all",
                 "show_in_help": bool(row["show_in_help"]),
                 "position": row["position"],
             }
@@ -504,14 +525,47 @@ def get_term_description(key: str, default: str = "") -> str:
     return entry.get("description") or default
 
 
-def get_help_glossary_items() -> list[dict]:
-    """Return glossary terms marked for Help Center, grouped-ready and ordered."""
-    from .models import GLOSSARY_SCOPE_CHOICES, GlossaryTerm
+def get_help_glossary_items(
+    user=None,
+    allowed_scopes: set[str] | None = None,
+    is_admin: bool | None = None,
+) -> list[dict]:
+    """Return glossary terms marked for Help Center, optionally filtered by user role & allowed scopes."""
+    from .models import GLOSSARY_AUDIENCE_CHOICES, GLOSSARY_SCOPE_CHOICES, GlossaryTerm
 
     scope_labels = dict(GLOSSARY_SCOPE_CHOICES)
+    audience_labels = dict(GLOSSARY_AUDIENCE_CHOICES)
+    admin_flag = False
+    resolved_scopes: set[str] | None = None
+
+    if user is not None:
+        admin_flag = (
+            bool(is_admin)
+            if is_admin is not None
+            else bool(getattr(user, "is_superuser", False) or getattr(user, "is_staff", False))
+        )
+        if allowed_scopes is not None:
+            resolved_scopes = set(allowed_scopes)
+        elif admin_flag:
+            resolved_scopes = {k for k, _ in GLOSSARY_SCOPE_CHOICES}
+        else:
+            resolved_scopes = set()
+            try:
+                if any(get_module_access(user, m) != "none" for m in ("persons", "assets", "documents")):
+                    resolved_scopes.add("domain")
+            except Exception:
+                pass
+
     items = []
     try:
         for t in GlossaryTerm.objects.filter(show_in_help=True).order_by("scope", "position", "label"):
+            aud = getattr(t, "help_audience", "all") or "all"
+            if user is not None:
+                if aud == "admin" and not admin_flag:
+                    continue
+                if aud == "role" and not admin_flag:
+                    if not resolved_scopes or t.scope not in resolved_scopes:
+                        continue
             items.append({
                 "key": t.key,
                 "label": t.label,
@@ -519,6 +573,8 @@ def get_help_glossary_items() -> list[dict]:
                 "description": t.description,
                 "scope": t.scope,
                 "scope_label": scope_labels.get(t.scope, t.scope),
+                "help_audience": aud,
+                "help_audience_label": audience_labels.get(aud, aud),
             })
     except Exception:
         pass
@@ -535,6 +591,7 @@ def apply_glossary_preset(profile: str = "general", overwrite: bool = True) -> i
     for key, label, plural_label, scope, pos, desc in _BASE_GLOSSARY_TERMS:
         if key in overrides:
             label, plural_label, desc = overrides[key]
+        aud = _DEFAULT_GLOSSARY_AUDIENCES.get(key, "all")
         if overwrite:
             GlossaryTerm.objects.update_or_create(
                 key=key,
@@ -543,6 +600,7 @@ def apply_glossary_preset(profile: str = "general", overwrite: bool = True) -> i
                     "plural_label": plural_label,
                     "description": desc,
                     "scope": scope,
+                    "help_audience": aud,
                     "position": pos,
                     "show_in_help": True,
                 },
@@ -556,6 +614,7 @@ def apply_glossary_preset(profile: str = "general", overwrite: bool = True) -> i
                     "plural_label": plural_label,
                     "description": desc,
                     "scope": scope,
+                    "help_audience": aud,
                     "position": pos,
                     "show_in_help": True,
                 },

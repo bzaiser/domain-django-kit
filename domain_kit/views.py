@@ -1145,8 +1145,9 @@ def settings_page_view(request):
 
         if action in ("create_glossary", "update_glossary"):
             from django.utils.text import slugify
-            from .models import GLOSSARY_SCOPE_CHOICES, GlossaryTerm
+            from .models import GLOSSARY_AUDIENCE_CHOICES, GLOSSARY_SCOPE_CHOICES, GlossaryTerm
             valid_scopes = {k for k, _ in GLOSSARY_SCOPE_CHOICES}
+            valid_audiences = {k for k, _ in GLOSSARY_AUDIENCE_CHOICES}
             if action == "update_glossary":
                 gt = get_object_or_404(GlossaryTerm, pk=request.POST.get("pk"))
             else:
@@ -1160,6 +1161,8 @@ def settings_page_view(request):
             gt.description = (request.POST.get("description") or "").strip()[:1000]
             sc = (request.POST.get("scope") or "general").strip()
             gt.scope = sc if sc in valid_scopes else "general"
+            aud = (request.POST.get("help_audience") or "all").strip()
+            gt.help_audience = aud if aud in valid_audiences else "all"
             gt.position = _to_int(request.POST.get("position"), 10)
             gt.show_in_help = bool(request.POST.get("show_in_help"))
             gt.save()
@@ -1228,7 +1231,7 @@ def settings_page_view(request):
         rl.color_label = state_labels.get(rl.color_state, f"Farbe {rl.color_state}")
     state_labels_items = [(str(i), state_labels.get(i, f"Farbe {i}")) for i in range(1, 9)]
 
-    from .models import GLOSSARY_SCOPE_CHOICES, GlossaryTerm
+    from .models import GLOSSARY_AUDIENCE_CHOICES, GLOSSARY_SCOPE_CHOICES, GlossaryTerm
     from .services import GLOSSARY_PRESET_LABELS
 
     glossary_scope_filter = (request.GET.get("gscope") or "").strip()
@@ -1281,6 +1284,7 @@ def settings_page_view(request):
             "state_labels_items": state_labels_items,
             "glossary_terms": list(glossary_qs),
             "glossary_scope_choices": GLOSSARY_SCOPE_CHOICES,
+            "glossary_audience_choices": GLOSSARY_AUDIENCE_CHOICES,
             "glossary_scope_filter": glossary_scope_filter,
             "glossary_preset_choices": GLOSSARY_PRESET_LABELS,
         },
