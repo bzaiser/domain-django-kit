@@ -132,7 +132,11 @@ class DomainKitTests(TestCase):
             "/domain/persons/",
             {"action": "create_address", "person_id": p.id, "label": "Büro", "street": "Hauptstr. 1", "city": "Berlin"},
         )
-        self.assertEqual(self.client.get("/domain/persons/?tab=persons").status_code, 200)
+        persons_resp = self.client.get("/domain/persons/?tab=persons")
+        self.assertEqual(persons_resp.status_code, 200)
+        persons_html = persons_resp.content.decode("utf-8")
+        self.assertIn(f'id="personEditModal-{p.id}"', persons_html)
+        self.assertNotIn('id=""', persons_html)
         self.assertEqual(self.client.get("/domain/persons/?tab=addresses").status_code, 200)
 
         # 2. Create Contract, Inventory, Account & Document

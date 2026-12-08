@@ -583,9 +583,9 @@
 
 {# Bearbeiten- & Vertrags-Modals pro Kontakt #}
 {% for p in all_persons %}
-{% with mid="personEditModal-"|add:p.id|stringformat:"s" %}
+{% with pid_str=p.id|stringformat:"s" %}{% with mid="personEditModal-"|add:pid_str %}
 {% include "domain_kit/partials/_person_form_modal.html" with modal_id=mid p=p %}
-{% endwith %}
+{% endwith %}{% endwith %}
 
 {% if mod_map.contracts.can_write %}
 <div class="modal fade" id="personContractModal-{{ p.id }}" tabindex="-1" aria-hidden="true">
