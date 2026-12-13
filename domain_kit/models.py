@@ -32,6 +32,7 @@ PURPOSE_CHOICES = [
     ("account", "Konto"),
     ("finance", "Finanzen / Buchhaltung"),
     ("document", "Dokument"),
+    ("news", "News & Beiträge"),
     ("list", "Listen & Vorlagen"),
     ("general", "Allgemein"),
 ]
@@ -406,6 +407,7 @@ class Document(models.Model):
         ("inventory", "Inventar"),
         ("account", "Konten"),
         ("finance", "Finanzen & Belege"),
+        ("news", "News & Beiträge"),
         ("general", "Allgemein"),
     ]
     title = models.CharField(max_length=160)
