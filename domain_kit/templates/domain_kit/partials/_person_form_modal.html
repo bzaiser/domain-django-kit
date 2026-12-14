@@ -5,6 +5,7 @@
             <input type="hidden" name="action" value="{% if p %}update_person{% else %}create_person{% endif %}">
             {% if p %}<input type="hidden" name="pk" value="{{ p.id }}">{% endif %}
             <input type="hidden" name="role_ids_present" value="1">
+            <input type="hidden" name="membership_fields_present" value="1">
             {% if can_manage_logins %}
             <input type="hidden" name="auth_group_ids_present" value="1">
             <input type="hidden" name="user_active_present" value="1">
@@ -27,11 +28,14 @@
                         <button class="nav-link py-1" data-bs-toggle="pill" data-bs-target="#{{ modal_id }}-tab2" type="button" role="tab">2. Organisation &amp; Rollen</button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link py-1" data-bs-toggle="pill" data-bs-target="#{{ modal_id }}-tab3" type="button" role="tab">3. Foto &amp; Profil</button>
+                        <button class="nav-link py-1" data-bs-toggle="pill" data-bs-target="#{{ modal_id }}-tab-member" type="button" role="tab"><i class="bi bi-card-checklist me-1"></i>Mitgliedschaft &amp; SEPA</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link py-1" data-bs-toggle="pill" data-bs-target="#{{ modal_id }}-tab3" type="button" role="tab">Foto &amp; Profil</button>
                     </li>
                     {% if can_manage_logins %}
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link py-1" data-bs-toggle="pill" data-bs-target="#{{ modal_id }}-tab4" type="button" role="tab"><i class="bi bi-shield-lock me-1"></i>4. Zugang &amp; Rechte</button>
+                        <button class="nav-link py-1" data-bs-toggle="pill" data-bs-target="#{{ modal_id }}-tab4" type="button" role="tab"><i class="bi bi-shield-lock me-1"></i>Zugang</button>
                     </li>
                     {% endif %}
                 </ul>
@@ -152,6 +156,88 @@
                                     <label class="form-check-label small fw-semibold" for="{{ modal_id }}-pub">
                                         <i class="bi bi-globe2 text-success me-1"></i>Öffentlich auf der Webseite sichtbar (z. B. Team / Dozenten / Ansprechpartner)
                                     </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Tab: Mitgliedschaft, Beitragstarif & SEPA #}
+                    <div class="tab-pane fade" id="{{ modal_id }}-tab-member" role="tabpanel">
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1">Mitgliedsstatus</label>
+                                <select name="membership_status" class="form-select form-select-sm">
+                                    <option value="none" {% if not p or p.membership_status == 'none' %}selected{% endif %}>Kein Mitglied</option>
+                                    <option value="active" {% if p and p.membership_status == 'active' %}selected{% endif %}>Aktives Mitglied</option>
+                                    <option value="paused" {% if p and p.membership_status == 'paused' %}selected{% endif %}>Ruhend</option>
+                                    <option value="former" {% if p and p.membership_status == 'former' %}selected{% endif %}>Ausgetreten</option>
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small fw-semibold mb-1">Beitragstarif</label>
+                                <select name="membership_tariff_slug" class="form-select form-select-sm">
+                                    <option value="">— Kein Tarif gewählt —</option>
+                                    {% for t in membership_tariffs %}
+                                    <option value="{{ t.slug }}" {% if p and p.membership_tariff_slug == t.slug %}selected{% endif %}>{{ t.name }} ({{ t.annual_amount|floatformat:2 }} €/Jahr)</option>
+                                    {% endfor %}
+                                </select>
+                                {% if not membership_tariffs %}
+                                <div class="form-text small">Tarife unter Finanzen → Stammdaten anlegen.</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small mb-1" title="Leer lassen = Tarifpreis gilt; 0.00 = beitragsfrei">Sonderbeitrag (€)</label>
+                                <input type="number" step="0.01" min="0" name="custom_fee_amount" class="form-control form-control-sm" value="{% if p and p.custom_fee_amount != None %}{{ p.custom_fee_amount|stringformat:'.2f' }}{% endif %}" placeholder="Tarifpreis">
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label class="form-label small mb-1">Mitglied seit</label>
+                                <input type="date" name="member_since" class="form-control form-control-sm" value="{% if p and p.member_since %}{{ p.member_since|date:'Y-m-d' }}{% endif %}">
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label class="form-label small mb-1">Ausgetreten am</label>
+                                <input type="date" name="member_until" class="form-control form-control-sm" value="{% if p and p.member_until %}{{ p.member_until|date:'Y-m-d' }}{% endif %}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1" title="Bei Familienangehörigen das zahlende Hauptmitglied wählen">Hauptmitglied (Familie)</label>
+                                <select name="family_primary_person_id" class="form-select form-select-sm">
+                                    <option value="">— Eigenständig —</option>
+                                    {% for rp in all_persons %}
+                                    {% if not p or rp.id != p.id %}
+                                    <option value="{{ rp.id }}" {% if p and p.family_primary_person_id == rp.id %}selected{% endif %}>{{ rp.full_name }}</option>
+                                    {% endif %}
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="col-12 mt-3 pt-2 border-top">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="small fw-bold text-primary"><i class="bi bi-bank me-1"></i>SEPA-Lastschriftmandat (Bankeinzug)</span>
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" name="sepa_mandate_active" value="1" id="{{ modal_id }}-sepa" {% if p and p.sepa_mandate_active %}checked{% endif %}>
+                                        <label class="form-check-label small fw-semibold" for="{{ modal_id }}-sepa">Bankeinzug aktiv</label>
+                                    </div>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label small mb-1">IBAN</label>
+                                        <input type="text" name="iban" class="form-control form-control-sm font-monospace" value="{% if p %}{{ p.iban }}{% endif %}" placeholder="DE89 3704 0044 0532 0130 00">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small mb-1">BIC (optional)</label>
+                                        <input type="text" name="bic" class="form-control form-control-sm font-monospace" value="{% if p %}{{ p.bic }}{% endif %}" placeholder="COBADEFFXXX">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small mb-1">Mandatsdatum</label>
+                                        <input type="date" name="sepa_mandate_date" class="form-control form-control-sm" value="{% if p and p.sepa_mandate_date %}{{ p.sepa_mandate_date|date:'Y-m-d' }}{% endif %}">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small mb-1">Kontoinhaber (falls abweichend)</label>
+                                        <input type="text" name="account_holder" class="form-control form-control-sm" value="{% if p %}{{ p.account_holder }}{% endif %}" placeholder="Leer = Name der Person">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small mb-1">Mandatsreferenz</label>
+                                        <input type="text" name="sepa_mandate_ref" class="form-control form-control-sm font-monospace" value="{% if p %}{{ p.sepa_mandate_ref }}{% endif %}" placeholder="Wird sonst automatisch vergeben">
+                                    </div>
                                 </div>
                             </div>
                         </div>

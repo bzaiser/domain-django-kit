@@ -266,6 +266,12 @@ class Person(models.Model):
         ("person", "Person"),
         ("organization", "Organisation / Firma"),
     ]
+    MEMBERSHIP_STATUS_CHOICES = [
+        ("none", "Kein Mitglied"),
+        ("active", "Aktives Mitglied"),
+        ("paused", "Ruhend"),
+        ("former", "Ausgetreten"),
+    ]
     contact_type = models.CharField(max_length=16, choices=CONTACT_TYPES, default="person", db_index=True)
     salutation = models.CharField(max_length=30, blank=True, default="")
     title_prefix = models.CharField(max_length=40, blank=True, default="")
@@ -302,6 +308,31 @@ class Person(models.Model):
     )
     notes = models.TextField(blank=True, default="")
     bio = models.TextField(blank=True, default="")
+    # Mitgliedschaft & Beitragstarif (lose gekoppelt via tariff_slug an finance_kit.MembershipTariff)
+    membership_status = models.CharField(
+        max_length=20,
+        choices=MEMBERSHIP_STATUS_CHOICES,
+        default="none",
+        db_index=True,
+    )
+    membership_tariff_slug = models.CharField(max_length=80, blank=True, default="", db_index=True)
+    custom_fee_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    member_since = models.DateField(null=True, blank=True)
+    member_until = models.DateField(null=True, blank=True)
+    family_primary_person = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="family_members",
+    )
+    # SEPA-Lastschriftmandat
+    sepa_mandate_active = models.BooleanField(default=False)
+    iban = models.CharField(max_length=40, blank=True, default="")
+    bic = models.CharField(max_length=20, blank=True, default="")
+    account_holder = models.CharField(max_length=140, blank=True, default="")
+    sepa_mandate_ref = models.CharField(max_length=64, blank=True, default="")
+    sepa_mandate_date = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -309,6 +340,10 @@ class Person(models.Model):
         indexes = [
             models.Index(fields=["is_public", "last_name", "first_name"], name="domain_person_pub_name_idx"),
         ]
+
+    @property
+    def is_member(self) -> bool:
+        return self.membership_status == "active"
 
     @property
     def full_name(self) -> str:

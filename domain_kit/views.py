@@ -144,6 +144,32 @@ def _doc_ajax_or_redirect(request, docs, redirect_to: str, msg: str):
     return redirect(redirect_to)
 
 
+def _get_membership_tariffs():
+    try:
+        from django.apps import apps
+        if not apps.is_installed("finance_kit"):
+            return []
+        from finance_kit.models import MembershipTariff
+        return list(MembershipTariff.objects.filter(is_active=True).order_by("sort_order", "name"))
+    except Exception:
+        return []
+
+
+def _get_person_fee_history(person_id):
+    try:
+        from django.apps import apps
+        if not apps.is_installed("finance_kit"):
+            return []
+        from finance_kit.models import MembershipFee
+        return list(
+            MembershipFee.objects.filter(person_ref=f"person:{person_id}")
+            .select_related("ledger_entry")
+            .order_by("-year", "-id")
+        )
+    except Exception:
+        return []
+
+
 @login_required
 def persons_page_view(request):
     solo = DomainModuleSettings.get_solo()
@@ -206,10 +232,41 @@ def persons_page_view(request):
             person.responsible_person = _fk_or_none(Person, request.POST.get("responsible_id"))
             person.notes = (request.POST.get("notes") or "").strip()
             person.bio = (request.POST.get("bio") or "").strip()
+            if "membership_fields_present" in request.POST:
+                m_status = (request.POST.get("membership_status") or "none").strip()
+                if m_status not in ("none", "active", "paused", "former"):
+                    m_status = "none"
+                person.membership_status = m_status
+                person.membership_tariff_slug = (request.POST.get("membership_tariff_slug") or "").strip()[:80]
+                raw_custom_fee = (request.POST.get("custom_fee_amount") or "").strip().replace(",", ".")
+                if raw_custom_fee:
+                    try:
+                        from decimal import Decimal
+                        person.custom_fee_amount = Decimal(raw_custom_fee)
+                    except Exception:
+                        pass
+                else:
+                    person.custom_fee_amount = None
+                person.member_since = request.POST.get("member_since") or None
+                person.member_until = request.POST.get("member_until") or None
+                fam_primary = _fk_or_none(Person, request.POST.get("family_primary_person_id"))
+                person.family_primary_person = fam_primary if (fam_primary is None or fam_primary.pk != person.pk) else None
+                person.sepa_mandate_active = bool(request.POST.get("sepa_mandate_active"))
+                person.iban = "".join((request.POST.get("iban") or "").upper().split())[:40]
+                person.bic = "".join((request.POST.get("bic") or "").upper().split())[:20]
+                person.account_holder = (request.POST.get("account_holder") or "").strip()[:140]
+                person.sepa_mandate_ref = (request.POST.get("sepa_mandate_ref") or "").strip()[:64]
+                person.sepa_mandate_date = request.POST.get("sepa_mandate_date") or None
             person.save()
+            if person.sepa_mandate_active and person.iban and not person.sepa_mandate_ref:
+                person.sepa_mandate_ref = f"M-{person.id:05d}"
+                person.save(update_fields=["sepa_mandate_ref"])
             role_ids = [int(r) for r in request.POST.getlist("role_ids") if str(r).isdigit()]
             if role_ids or "role_ids_present" in request.POST:
                 person.roles.set(Role.objects.filter(pk__in=role_ids))
+            if person.membership_status == "active":
+                m_role, _ = Role.objects.get_or_create(name="Mitglied")
+                person.roles.add(m_role)
 
             from design_studio.permissions import get_role_group_names, user_has_role
 
@@ -369,6 +426,8 @@ def persons_page_view(request):
     role_filter = (request.GET.get("role") or "").strip()
     visibility_filter = (request.GET.get("visibility") or "").strip()
     contact_type_filter = (request.GET.get("contact_type") or "").strip()
+    membership_filter = (request.GET.get("membership") or "").strip()
+    tariff_filter = (request.GET.get("tariff") or "").strip()
     letter_filter = (request.GET.get("letter") or "").strip().upper()[:1]
     sort_by = (request.GET.get("sort") or "name").strip()
     view_mode = (request.GET.get("view") or "list").strip()
@@ -387,6 +446,10 @@ def persons_page_view(request):
         persons = persons.filter(is_public=False)
     if contact_type_filter in ("person", "organization"):
         persons = persons.filter(contact_type=contact_type_filter)
+    if membership_filter in ("none", "active", "paused", "former"):
+        persons = persons.filter(membership_status=membership_filter)
+    if tariff_filter:
+        persons = persons.filter(membership_tariff_slug=tariff_filter)
     if letter_filter and letter_filter.isalpha():
         persons = persons.filter(
             Q(contact_type="person", last_name__istartswith=letter_filter)
@@ -479,6 +542,10 @@ def persons_page_view(request):
             "role_filter": role_filter,
             "visibility_filter": visibility_filter,
             "contact_type_filter": contact_type_filter,
+            "membership_filter": membership_filter,
+            "tariff_filter": tariff_filter,
+            "membership_tariffs": _get_membership_tariffs(),
+            "tariff_map": {t.slug: t for t in _get_membership_tariffs()},
             "letter_filter": letter_filter,
             "available_letters": available_letters,
             "sort_by": sort_by,
@@ -569,14 +636,17 @@ def person_drawer_view(request, pk):
     can_write = access == "write"
     mod_map = get_user_module_map(request.user)
     person = get_object_or_404(
-        Person.objects.select_related("category", "status", "responsible_person", "user").prefetch_related(
-            "roles", "addresses__category", "assets__status", "documents", "user__groups"
+        Person.objects.select_related("category", "status", "responsible_person", "family_primary_person", "user").prefetch_related(
+            "roles", "addresses__category", "assets__status", "documents", "user__groups", "family_members"
         ),
         pk=pk,
     )
     can_sensitive_docs = _can_access_sensitive_person_docs(request.user)
     person_docs = list(person.documents.all()) if can_sensitive_docs else []
     person_contracts = [a for a in person.assets.all() if a.asset_type == "contract"] if mod_map.get("contracts", {}).get("can_read") else []
+    tariffs = _get_membership_tariffs()
+    membership_tariff = next((t for t in tariffs if t.slug == person.membership_tariff_slug), None)
+    person_fees = _get_person_fee_history(person.id)
     can_manage_logins = (
         request.user.is_superuser
         or request.user.is_staff
@@ -592,6 +662,9 @@ def person_drawer_view(request, pk):
             "can_sensitive_docs": can_sensitive_docs,
             "person_docs": person_docs,
             "person_contracts": person_contracts,
+            "membership_tariff": membership_tariff,
+            "person_fees": person_fees,
+            "family_members": list(person.family_members.all()),
             "can_manage_logins": can_manage_logins,
             "address_categories": Category.for_purpose("address", "location", "general"),
         },

@@ -114,6 +114,23 @@
                 </select>
             </div>
             <div class="col-6 col-md-4 col-xl-2">
+                <select name="membership" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Mitgliedschaft</option>
+                    <option value="active" {% if membership_filter == 'active' %}selected{% endif %}>Aktive Mitglieder</option>
+                    <option value="paused" {% if membership_filter == 'paused' %}selected{% endif %}>Ruhend</option>
+                    <option value="former" {% if membership_filter == 'former' %}selected{% endif %}>Ausgetreten</option>
+                    <option value="none" {% if membership_filter == 'none' %}selected{% endif %}>Kein Mitglied</option>
+                </select>
+            </div>
+            {% if membership_tariffs %}
+            <div class="col-6 col-md-4 col-xl-2">
+                <select name="tariff" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Alle Tarife</option>
+                    {% for t in membership_tariffs %}<option value="{{ t.slug }}" {% if tariff_filter == t.slug %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            <div class="col-6 col-md-4 col-xl-2">
                 <select name="role" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">Alle Rollen</option>
                     {% for r in roles %}<option value="{{ r.id }}" {% if role_filter == r.id|stringformat:'s' %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
@@ -196,6 +213,11 @@
                 </div>
 
                 <div class="d-flex flex-wrap gap-1">
+                    {% if p.membership_status == 'active' %}
+                    <span class="dk-soft-pill bg-success-subtle text-success-emphasis border border-success-subtle"><i class="bi bi-person-check-fill"></i>Mitglied{% if p.sepa_mandate_active %} · SEPA{% endif %}</span>
+                    {% elif p.membership_status == 'former' %}
+                    <span class="dk-soft-pill bg-secondary-subtle text-secondary-emphasis border">Ausgetreten</span>
+                    {% endif %}
                     {% if p.category %}
                     <span class="dk-soft-pill border" style="background: color-mix(in srgb, {{ p.category.badge_bg }} 16%, transparent); color: var(--bs-body-color); border-color: color-mix(in srgb, {{ p.category.badge_bg }} 40%, transparent) !important;">
                         <span class="rounded-circle d-inline-block" style="width: 7px; height: 7px; background: {{ p.category.badge_bg }};"></span>{{ p.category.name }}
