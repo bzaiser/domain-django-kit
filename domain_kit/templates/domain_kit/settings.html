@@ -331,9 +331,9 @@ document.addEventListener('click', function (e) {
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span><i class="bi bi-tags me-1"></i> Kategorien (nach Bereich / Zweck gefiltert)</span>
         <div class="d-flex flex-wrap gap-1">
-            <a href="?tab=categories{% if cat_q %}&q={{ cat_q|urlencode }}{% endif %}" class="btn btn-sm {% if not purpose_filter %}btn-primary{% else %}btn-light{% endif %} rounded-pill">Alle</a>
+            <a href="?tab=categories{% if cat_q %}&q={{ cat_q|urlencode }}{% endif %}" class="btn btn-sm {% if not purpose_filter %}btn-primary{% else %}btn-outline-secondary{% endif %} rounded-pill">Alle</a>
             {% for p_key, p_lbl in purpose_choices %}
-            <a href="?tab=categories&purpose={{ p_key }}{% if cat_q %}&q={{ cat_q|urlencode }}{% endif %}" class="btn btn-sm {% if purpose_filter == p_key %}btn-primary{% else %}btn-light{% endif %} rounded-pill">{{ p_lbl }}</a>
+            <a href="?tab=categories&purpose={{ p_key }}{% if cat_q %}&q={{ cat_q|urlencode }}{% endif %}" class="btn btn-sm {% if purpose_filter == p_key %}btn-primary{% else %}btn-outline-secondary{% endif %} rounded-pill">{{ p_lbl }}</a>
             {% endfor %}
         </div>
     </div>
@@ -447,9 +447,9 @@ document.addEventListener('click', function (e) {
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span><i class="bi bi-list-ol me-1"></i> Status (sortiert nach Position, nicht alphabetisch!)</span>
         <div class="d-flex flex-wrap gap-1">
-            <a href="?tab=statuses" class="btn btn-sm {% if not scope_filter %}btn-primary{% else %}btn-light{% endif %} rounded-pill">Alle</a>
+            <a href="?tab=statuses" class="btn btn-sm {% if not scope_filter %}btn-primary{% else %}btn-outline-secondary{% endif %} rounded-pill">Alle</a>
             {% for sk, sl in status_scope_choices %}
-            <a href="?tab=statuses&scope={{ sk }}" class="btn btn-sm {% if scope_filter == sk %}btn-primary{% else %}btn-light{% endif %} rounded-pill">{{ sl }}</a>
+            <a href="?tab=statuses&scope={{ sk }}" class="btn btn-sm {% if scope_filter == sk %}btn-primary{% else %}btn-outline-secondary{% endif %} rounded-pill">{{ sl }}</a>
             {% endfor %}
         </div>
     </div>
