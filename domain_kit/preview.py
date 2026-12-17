@@ -3,6 +3,7 @@ import html
 from io import BytesIO, StringIO
 import json
 from pathlib import Path
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -211,6 +212,227 @@ def _preview_csv(data: bytes, delimiter: str = ",") -> str:
         return f'<pre class="text-start small p-3 rounded border bg-body-tertiary mb-0">{html.escape(txt[:MAX_TEXT_CHARS])}</pre>'
 
 
+def _is_safe_md_url(url: str, *, allow_mailto: bool = True) -> bool:
+    u = (url or "").strip()
+    if not u or any(ch.isspace() for ch in u):
+        return False
+    low = u.lower()
+    if low.startswith(("https://", "http://")):
+        return True
+    if allow_mailto and low.startswith("mailto:"):
+        return True
+    if u.startswith("/") and not u.startswith("//"):
+        return True
+    if u.startswith(("./", "../", "#")):
+        return True
+    return False
+
+
+def _md_inline(escaped_text: str) -> str:
+    code_tokens: list[str] = []
+
+    def _stash_code(match: re.Match) -> str:
+        idx = len(code_tokens)
+        code_tokens.append(f"<code>{match.group(1)}</code>")
+        return f"\x00CODE{idx}\x00"
+
+    txt = re.sub(r"`([^`\n]+)`", _stash_code, escaped_text)
+
+    def _repl_img(match: re.Match) -> str:
+        alt, url = match.group(1), match.group(2).strip()
+        if _is_safe_md_url(url, allow_mailto=False):
+            return f'<img src="{url}" alt="{alt}" class="img-fluid rounded my-2" loading="lazy">'
+        return alt
+
+    def _repl_link(match: re.Match) -> str:
+        label, url = match.group(1), match.group(2).strip()
+        if _is_safe_md_url(url, allow_mailto=True):
+            if url.lower().startswith(("http://", "https://")):
+                return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{label}</a>'
+            return f'<a href="{url}">{label}</a>'
+        return label
+
+    txt = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)\)", _repl_img, txt)
+    txt = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", _repl_link, txt)
+    txt = re.sub(r"\*\*\*([^*\n]+?)\*\*\*", r"<strong><em>\1</em></strong>", txt)
+    txt = re.sub(r"\*\*([^*\n]+?)\*\*", r"<strong>\1</strong>", txt)
+    txt = re.sub(r"(?<!\w)__([^_\n]+?)__(?!\w)", r"<strong>\1</strong>", txt)
+    txt = re.sub(r"\*([^*\n]+?)\*", r"<em>\1</em>", txt)
+    txt = re.sub(r"(?<!\w)_([^_\n]+?)_(?!\w)", r"<em>\1</em>", txt)
+    txt = re.sub(r"~~([^~\n]+?)~~", r"<del>\1</del>", txt)
+
+    for idx, code_html in enumerate(code_tokens):
+        txt = txt.replace(f"\x00CODE{idx}\x00", code_html)
+    return txt
+
+
+def _split_md_table_row(line: str) -> list[str]:
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    return [cell.strip() for cell in s.split("|")]
+
+
+def _is_md_table_sep(line: str) -> bool:
+    s = line.strip()
+    if "|" not in s:
+        return False
+    cells = _split_md_table_row(s)
+    if not cells:
+        return False
+    return all(bool(re.match(r"^:?-{3,}:?$", c)) for c in cells)
+
+
+def _preview_markdown(data: bytes) -> str:
+    raw = _decode_bytes(data)[:MAX_TEXT_CHARS]
+    if not raw.strip():
+        return ""
+    raw = raw.replace("\r\n", "\n").replace("\r", "\n")
+    escaped = html.escape(raw, quote=True)
+    lines = escaped.split("\n")
+    n = len(lines)
+    i = 0
+    out: list[str] = []
+
+    re_fence = re.compile(r"^\s*(```|~~~)([a-zA-Z0-9_+-]*)\s*$")
+    re_heading = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+    re_hr = re.compile(r"^\s*(?:---+|\*\*\*+|___+)\s*$")
+    re_bq = re.compile(r"^\s*&gt;\s?(.*)$")
+    re_ul = re.compile(r"^\s*[-*+]\s+(.*)$")
+    re_ol = re.compile(r"^\s*\d+\.\s+(.*)$")
+    re_task = re.compile(r"^\[([ xX])\]\s+(.*)$")
+
+    while i < n:
+        line = lines[i]
+        stripped = line.strip()
+        if not stripped:
+            i += 1
+            continue
+
+        m_fence = re_fence.match(line)
+        if m_fence:
+            fence_char = m_fence.group(1)
+            code_lines: list[str] = []
+            i += 1
+            while i < n and not re.match(rf"^\s*{re.escape(fence_char)}\s*$", lines[i]):
+                code_lines.append(lines[i])
+                i += 1
+            if i < n:
+                i += 1
+            code_body = "\n".join(code_lines)
+            out.append(f'<pre class="ds-md-code"><code>{code_body}</code></pre>')
+            continue
+
+        m_head = re_heading.match(stripped)
+        if m_head:
+            lvl = len(m_head.group(1))
+            out.append(f"<h{lvl}>{_md_inline(m_head.group(2))}</h{lvl}>")
+            i += 1
+            continue
+
+        if re_hr.match(line):
+            out.append("<hr>")
+            i += 1
+            continue
+
+        if "|" in line and (i + 1) < n and _is_md_table_sep(lines[i + 1]):
+            header_cells = _split_md_table_row(line)
+            i += 2
+            body_rows: list[list[str]] = []
+            while i < n and lines[i].strip() and "|" in lines[i]:
+                body_rows.append(_split_md_table_row(lines[i]))
+                i += 1
+            col_count = min(len(header_cells), MAX_PREVIEW_COLS)
+            thead = "".join(f"<th>{_md_inline(c)}</th>" for c in header_cells[:col_count])
+            tbody_parts = []
+            for row in body_rows[:MAX_PREVIEW_ROWS]:
+                padded = (row + [""] * col_count)[:col_count]
+                tbody_parts.append("<tr>" + "".join(f"<td>{_md_inline(c)}</td>" for c in padded) + "</tr>")
+            out.append(
+                '<div class="table-responsive my-3">'
+                '<table class="table table-sm table-striped table-bordered align-middle mb-0 text-start">'
+                f"<thead><tr>{thead}</tr></thead><tbody>{''.join(tbody_parts)}</tbody></table></div>"
+            )
+            continue
+
+        m_bq = re_bq.match(line)
+        if m_bq:
+            bq_lines: list[str] = []
+            while i < n:
+                mb = re_bq.match(lines[i])
+                if not mb:
+                    break
+                bq_lines.append(mb.group(1))
+                i += 1
+            bq_html = "<br>".join(_md_inline(b) for b in bq_lines)
+            out.append(f"<blockquote>{bq_html}</blockquote>")
+            continue
+
+        if re_ul.match(line):
+            items: list[str] = []
+            is_task_list = False
+            while i < n:
+                mu = re_ul.match(lines[i])
+                if not mu:
+                    break
+                item_txt = mu.group(1)
+                mt = re_task.match(item_txt)
+                if mt:
+                    is_task_list = True
+                    checked = " checked" if mt.group(1).lower() == "x" else ""
+                    items.append(
+                        f'<li class="ds-md-task"><input type="checkbox" class="form-check-input me-2" disabled{checked}>'
+                        f'{_md_inline(mt.group(2))}</li>'
+                    )
+                else:
+                    items.append(f"<li>{_md_inline(item_txt)}</li>")
+                i += 1
+            cls = ' class="list-unstyled"' if is_task_list else ""
+            out.append(f"<ul{cls}>{''.join(items)}</ul>")
+            continue
+
+        if re_ol.match(line):
+            items = []
+            while i < n:
+                mo = re_ol.match(lines[i])
+                if not mo:
+                    break
+                items.append(f"<li>{_md_inline(mo.group(1))}</li>")
+                i += 1
+            out.append(f"<ol>{''.join(items)}</ol>")
+            continue
+
+        para_lines: list[str] = []
+        while i < n:
+            cur = lines[i]
+            cur_s = cur.strip()
+            if not cur_s:
+                break
+            if (
+                re_fence.match(cur)
+                or re_heading.match(cur_s)
+                or re_hr.match(cur)
+                or re_bq.match(cur)
+                or re_ul.match(cur)
+                or re_ol.match(cur)
+                or ("|" in cur and (i + 1) < n and _is_md_table_sep(lines[i + 1]))
+            ):
+                break
+            para_lines.append(cur)
+            i += 1
+        rendered_parts: list[str] = []
+        for idx_p, pl in enumerate(para_lines):
+            hard_br = pl.endswith("  ")
+            rendered_parts.append(_md_inline(pl.strip()))
+            if idx_p < len(para_lines) - 1:
+                rendered_parts.append("<br>" if hard_br else " ")
+        out.append(f"<p>{''.join(rendered_parts)}</p>")
+
+    return f'<article class="ds-md-preview text-start">{"".join(out)}</article>'
+
+
 def render_document_preview(file_obj, filename: str = "", fallback_text: str = "") -> dict:
     ext = Path(filename or getattr(file_obj, "name", "")).suffix.lower()
     data = b""
@@ -240,7 +462,9 @@ def render_document_preview(file_obj, filename: str = "", fallback_text: str = "
         except Exception:
             pass
         html_out = f'<pre class="text-start small p-3 rounded border bg-body-tertiary mb-0" style="white-space: pre-wrap;">{html.escape(raw[:MAX_TEXT_CHARS])}</pre>'
-    elif ext in (".txt", ".md", ".log", ".ini", ".xml", ".yaml", ".yml") and data:
+    elif ext in (".md", ".markdown") and data:
+        html_out = _preview_markdown(data)
+    elif ext in (".txt", ".log", ".ini", ".xml", ".yaml", ".yml") and data:
         raw = _decode_bytes(data)
         html_out = f'<pre class="text-start small p-3 rounded border bg-body-tertiary mb-0" style="white-space: pre-wrap;">{html.escape(raw[:MAX_TEXT_CHARS])}</pre>'
 

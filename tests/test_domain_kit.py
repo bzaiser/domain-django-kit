@@ -835,6 +835,50 @@ class DomainKitTests(TestCase):
         self.assertEqual(r_bulk.status_code, 200)
         self.assertIn("FN:Muster Druckerei GmbH", r_bulk.content.decode("utf-8"))
 
+    def test_markdown_document_preview_rendering_and_xss_protection(self):
+        from io import BytesIO
+        from domain_kit.preview import render_document_preview
+
+        md_src = (
+            "# Vereinssatzung\n\n"
+            "Ein Absatz mit **Fett**, *Kursiv*, ~~Alt~~ und `code_var`.\n\n"
+            "## Aufgaben\n"
+            "- [x] Erledigt\n"
+            "- [ ] Offen\n\n"
+            "> Wichtiger Hinweis\n\n"
+            "| Punkt | Wert |\n"
+            "| --- | --- |\n"
+            "| Beitrag | **25 EUR** |\n\n"
+            "```python\n"
+            "print('<ok>')\n"
+            "```\n\n"
+            "[Website](https://example.org) und [Evil](javascript:alert(1)) und <script>alert(1)</script>\n"
+        ).encode("utf-8")
+
+        res = render_document_preview(BytesIO(md_src), filename="satzung.md")
+        self.assertEqual(res["ext"], ".md")
+        out = res["html"]
+        self.assertIn('<article class="ds-md-preview text-start">', out)
+        self.assertIn("<h1>Vereinssatzung</h1>", out)
+        self.assertIn("<strong>Fett</strong>", out)
+        self.assertIn("<em>Kursiv</em>", out)
+        self.assertIn("<del>Alt</del>", out)
+        self.assertIn("<code>code_var</code>", out)
+        self.assertIn("<h2>Aufgaben</h2>", out)
+        self.assertIn('type="checkbox"', out)
+        self.assertIn("<blockquote>Wichtiger Hinweis</blockquote>", out)
+        self.assertIn("<table ", out)
+        self.assertIn("<td><strong>25 EUR</strong></td>", out)
+        self.assertIn('<pre class="ds-md-code"><code>print(&#x27;&lt;ok&gt;&#x27;)</code></pre>', out)
+        self.assertIn('<a href="https://example.org" target="_blank" rel="noopener noreferrer">Website</a>', out)
+        self.assertNotIn("javascript:alert", out)
+        self.assertNotIn("<script>", out)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", out)
+
+        res_ext = render_document_preview(BytesIO(b"## Untertitel"), filename="info.markdown")
+        self.assertEqual(res_ext["ext"], ".markdown")
+        self.assertIn("<h2>Untertitel</h2>", res_ext["html"])
+
 
 if __name__ == "__main__":
     from django.test.runner import DiscoverRunner
