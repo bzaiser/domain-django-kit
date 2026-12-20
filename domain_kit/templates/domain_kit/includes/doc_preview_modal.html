@@ -2,25 +2,28 @@
 <div class="modal fade ds-doc-viewer-modal" id="docPreviewModal" tabindex="-1" aria-hidden="true"
      data-pdfjs-url="{% static 'design_studio/vendor/pdfjs/pdf.min.js' %}"
      data-pdfjs-worker-url="{% static 'design_studio/vendor/pdfjs/pdf.worker.min.js' %}">
-    <div class="modal-dialog modal-fullscreen-lg-down modal-xl modal-dialog-scrollable modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
+    <div class="modal-dialog modal-fullscreen-md-down modal-dialog-scrollable" id="docPreviewDialog" style="max-width: 96vw; width: 96vw; height: 94vh; margin: 3vh auto;">
+        <div class="modal-content" style="height: 100%; display: flex; flex-direction: column;">
+            <div class="modal-header py-2 px-3">
                 <h5 class="modal-title fs-6 fw-bold text-truncate mb-0">
                     <i class="bi bi-file-earmark-text text-primary me-2"></i><span id="docPreviewTitle">Dokument-Vorschau</span>
                 </h5>
-                <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
-                    <a id="docPreviewDownloadTop" href="#" download class="btn btn-sm btn-primary rounded-pill px-2 px-sm-3 d-inline-flex d-md-none" title="Herunterladen">
+                <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-auto">
+                    <button type="button" id="docPreviewFullscreenBtn" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2" title="Vollbild umschalten" aria-label="Vollbild">
+                        <i class="bi bi-arrows-fullscreen"></i>
+                    </button>
+                    <a id="docPreviewDownloadTop" href="#" download class="btn btn-sm btn-primary rounded-pill py-0 px-2 d-inline-flex d-md-none" title="Herunterladen">
                         <i class="bi bi-download"></i>
                     </a>
-                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold" data-bs-dismiss="modal" aria-label="Schließen">
-                        <i class="bi bi-x-lg me-1"></i>Schließen
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 fw-semibold" data-bs-dismiss="modal" aria-label="Schließen">
+                        <i class="bi bi-x-lg"></i><span class="d-none d-sm-inline ms-1">Schließen</span>
                     </button>
                 </div>
             </div>
-            <div class="modal-body">
-                <div id="docPreviewBody" class="text-center"></div>
+            <div class="modal-body p-2 flex-grow-1 overflow-auto" style="min-height: 0;">
+                <div id="docPreviewBody" class="text-center h-100"></div>
             </div>
-            <div class="modal-footer justify-content-between">
+            <div class="modal-footer py-1 px-3 justify-content-between">
                 <span class="small text-muted text-truncate" id="docPreviewFilename" style="max-width: 45%;"></span>
                 <div class="d-flex align-items-center gap-2 ms-auto">
                     <a id="docPreviewNewTab" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
@@ -39,6 +42,26 @@
 if (!window._dsDocPreviewBound) {
     window._dsDocPreviewBound = true;
     document.addEventListener('click', function (e) {
+        var fsBtn = e.target.closest('#docPreviewFullscreenBtn');
+        if (fsBtn) {
+            var dlg = document.getElementById('docPreviewDialog');
+            if (!dlg) return;
+            var isFs = dlg.classList.toggle('modal-fullscreen');
+            if (isFs) {
+                dlg.style.maxWidth = '';
+                dlg.style.width = '';
+                dlg.style.height = '';
+                dlg.style.margin = '';
+            } else {
+                dlg.style.maxWidth = '96vw';
+                dlg.style.width = '96vw';
+                dlg.style.height = '94vh';
+                dlg.style.margin = '3vh auto';
+            }
+            var icon = fsBtn.querySelector('i');
+            if (icon) icon.className = isFs ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen';
+            return;
+        }
         var btn = e.target.closest('.ds-doc-preview-btn');
         if (!btn) return;
         var modalEl = document.getElementById('docPreviewModal');
