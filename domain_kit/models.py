@@ -483,6 +483,26 @@ class Document(models.Model):
         today = timezone.localdate()
         return self.valid_until <= today + timedelta(days=30)
 
+
+class DocumentBackup(models.Model):
+    document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="backups")
+    file_name = models.CharField(max_length=180, blank=True, default="")
+    content = models.TextField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Backup #{self.pk} ({self.document_id})"
+
     def __str__(self):
         return f"{self.title} ({self.topic})"
 

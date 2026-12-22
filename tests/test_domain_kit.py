@@ -879,6 +879,104 @@ class DomainKitTests(TestCase):
         self.assertEqual(res_ext["ext"], ".markdown")
         self.assertIn("<h2>Untertitel</h2>", res_ext["html"])
 
+    def test_document_inline_edit_backups_restore_and_cleanup(self):
+        import json
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from domain_kit.models import DocumentBackup, DomainGroupPermission
+
+        doc_md = Document.objects.create(
+            title="Protokoll",
+            topic="general",
+            file=SimpleUploadedFile("protokoll.md", b"# Stand 1\n\nUrsprungstext", content_type="text/markdown"),
+            file_name="protokoll.md",
+            extracted_text="Stand 1 Ursprungstext",
+        )
+        doc_pdf = Document.objects.create(
+            title="Scan",
+            topic="general",
+            file=SimpleUploadedFile("scan.pdf", b"%PDF-1.4\n%%EOF", content_type="application/pdf"),
+            file_name="scan.pdf",
+        )
+
+        # 1. Admin sees can_edit=True for .md and False for .pdf
+        self.client.force_login(self.admin)
+        r_prev = self.client.get(f"/domain/documents/{doc_md.id}/preview/")
+        self.assertEqual(r_prev.status_code, 200)
+        d_prev = r_prev.json()
+        self.assertTrue(d_prev["can_edit"])
+        self.assertIn("# Stand 1", d_prev["raw_content"])
+        self.assertEqual(d_prev["backups"], [])
+
+        r_pdf = self.client.get(f"/domain/documents/{doc_pdf.id}/preview/")
+        self.assertFalse(r_pdf.json()["can_edit"])
+
+        # 2. Save new content -> creates automatic DocumentBackup of old content + updates extracted_text
+        r_save = self.client.post(
+            f"/domain/documents/{doc_md.id}/edit-content/",
+            data=json.dumps({"action": "save", "content": "# Stand 2\n\n**Geaendert**"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_save.status_code, 200)
+        d_save = r_save.json()
+        self.assertIn("<h1>Stand 2</h1>", d_save["html"])
+        self.assertIn("<strong>Geaendert</strong>", d_save["html"])
+        self.assertEqual(len(d_save["backups"]), 1)
+        doc_md.refresh_from_db()
+        self.assertIn("Geaendert", doc_md.extracted_text)
+        backup_id = d_save["backups"][0]["id"]
+        self.assertIn("Ursprungstext", DocumentBackup.objects.get(pk=backup_id).content)
+
+        # 3. Restore backup -> restores Stand 1 and creates backup of Stand 2
+        r_rest = self.client.post(
+            f"/domain/documents/{doc_md.id}/edit-content/",
+            data=json.dumps({"action": "restore", "backup_id": backup_id}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_rest.status_code, 200)
+        d_rest = r_rest.json()
+        self.assertIn("<h1>Stand 1</h1>", d_rest["html"])
+        self.assertEqual(len(d_rest["backups"]), 2)
+
+        # 4. Delete single backup & purge remaining backups
+        r_del = self.client.post(
+            f"/domain/documents/{doc_md.id}/edit-content/",
+            data=json.dumps({"action": "delete_backup", "backup_id": backup_id}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_del.status_code, 200)
+        self.assertEqual(len(r_del.json()["backups"]), 1)
+
+        r_purge = self.client.post(
+            f"/domain/documents/{doc_md.id}/edit-content/",
+            data=json.dumps({"action": "purge_backups"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_purge.status_code, 200)
+        self.assertEqual(r_purge.json()["backups"], [])
+        self.assertEqual(DocumentBackup.objects.filter(document=doc_md).count(), 0)
+
+        # 5. Global purge action in documents page
+        DocumentBackup.objects.create(document=doc_md, file_name="protokoll.md", content="old")
+        r_docs = self.client.get("/domain/documents/")
+        self.assertContains(r_docs, "Sicherungen bereinigen (1)")
+        r_global_purge = self.client.post("/domain/documents/", {"action": "purge_all_doc_backups"})
+        self.assertEqual(r_global_purge.status_code, 302)
+        self.assertEqual(DocumentBackup.objects.count(), 0)
+
+        # 6. Read-only user cannot edit
+        g_ro, _ = Group.objects.get_or_create(name="DocLeser")
+        DomainGroupPermission.objects.update_or_create(group=g_ro, module_key="documents", defaults={"access_level": "read"})
+        u_ro = User.objects.create_user(username="doc_ro", password="pw")
+        u_ro.groups.add(g_ro)
+        self.client.force_login(u_ro)
+        self.assertFalse(self.client.get(f"/domain/documents/{doc_md.id}/preview/").json()["can_edit"])
+        r_forb = self.client.post(
+            f"/domain/documents/{doc_md.id}/edit-content/",
+            data=json.dumps({"action": "save", "content": "hack"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_forb.status_code, 403)
+
 
 if __name__ == "__main__":
     from django.test.runner import DiscoverRunner

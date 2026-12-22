@@ -10,9 +10,20 @@
         <div class="text-muted small">Zentrale Ablage aller Dokumente, Belege, Verträge und Nachweise nach Thema</div>
     </div>
     {% if can_write %}
-    <button class="btn btn-sm btn-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#docCreateModal">
-        <i class="bi bi-file-earmark-plus me-1"></i> Neues Dokument
-    </button>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        {% if total_doc_backups %}
+        <form method="post" class="d-inline" onsubmit="return confirm('Alle {{ total_doc_backups }} gespeicherten Dokument-Sicherheitskopien endgültig bereinigen?');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="purge_all_doc_backups">
+            <button type="submit" class="btn btn-sm btn-outline-secondary rounded-pill px-3" title="Alle Dokument-Sicherungen löschen">
+                <i class="bi bi-clock-history me-1"></i>Sicherungen bereinigen ({{ total_doc_backups }})
+            </button>
+        </form>
+        {% endif %}
+        <button class="btn btn-sm btn-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#docCreateModal">
+            <i class="bi bi-file-earmark-plus me-1"></i> Neues Dokument
+        </button>
+    </div>
     {% endif %}
 </div>
 

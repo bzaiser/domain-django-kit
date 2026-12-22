@@ -6,13 +6,22 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group
+from django.core.files.base import ContentFile
 from django.db.models import Q, Sum
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
+from django.views.decorators.http import require_POST
 
 from .extractors import extract_text_from_file
-from .preview import render_document_preview
+from .preview import (
+    MAX_EDIT_BYTES,
+    is_editable_text_filename,
+    read_editable_text,
+    render_document_preview,
+)
 from .models import (
     ACCESS_CHOICES,
     MODULE_CHOICES,
@@ -21,6 +30,7 @@ from .models import (
     AssetItem,
     Category,
     Document,
+    DocumentBackup,
     DomainGroupPermission,
     DomainModuleSettings,
     Person,
@@ -899,6 +909,13 @@ def documents_page_view(request):
             Document.objects.filter(pk=request.POST.get("pk")).delete()
             messages.success(request, "Dokument gelöscht.")
             return redirect("domain_kit:documents")
+        if action == "purge_all_doc_backups":
+            qs_b = DocumentBackup.objects.all()
+            if not _can_access_sensitive_person_docs(request.user):
+                qs_b = qs_b.exclude(Q(document__topic="person") | Q(document__person__isnull=False))
+            deleted_count, _ = qs_b.delete()
+            messages.success(request, f"{deleted_count} Dokument-Sicherung(en) bereinigt.")
+            return redirect("domain_kit:documents")
 
     docs = Document.objects.select_related("category", "status", "person", "asset", "unit")
     if not _can_access_sensitive_person_docs(request.user):
@@ -921,6 +938,10 @@ def documents_page_view(request):
         return exp_resp
 
     total_amount = docs.aggregate(s=Sum("amount"))["s"] or Decimal("0.00")
+    backups_qs = DocumentBackup.objects.all()
+    if not _can_access_sensitive_person_docs(request.user):
+        backups_qs = backups_qs.exclude(Q(document__topic="person") | Q(document__person__isnull=False))
+    total_doc_backups = backups_qs.count() if can_write else 0
     return render(
         request,
         "domain_kit/documents.html",
@@ -932,6 +953,7 @@ def documents_page_view(request):
             "q": q,
             "documents": docs,
             "total_amount": total_amount,
+            "total_doc_backups": total_doc_backups,
             "doc_categories": Category.for_purpose("document", "general"),
             "statuses": Status.for_scope("document"),
             "units": Unit.objects.all(),
@@ -964,6 +986,129 @@ def _can_access_document(user, doc: Document) -> bool:
     if topic in ("account", "finance"):
         return get_module_access(user, "accounts") != "none"
     return True
+
+
+def can_edit_document(user, doc: Document) -> bool:
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    if getattr(user, "is_superuser", False) or getattr(user, "is_staff", False):
+        return True
+    return _can_access_document(user, doc) and get_module_access(user, "documents") == "write"
+
+
+def serialize_document_backups(doc: Document, limit: int = 25) -> list[dict]:
+    items = []
+    for b in doc.backups.select_related("created_by").all()[:limit]:
+        author = ""
+        if b.created_by:
+            author = b.created_by.get_full_name() or b.created_by.username
+        items.append({
+            "id": b.id,
+            "created_at": timezone.localtime(b.created_at).strftime("%d.%m.%Y %H:%M"),
+            "created_by": author,
+            "size_bytes": len((b.content or "").encode("utf-8")),
+        })
+    return items
+
+
+def save_document_text_content(doc: Document, content: str, user=None, create_backup: bool = True) -> dict:
+    if not doc.file:
+        raise ValueError("Keine Datei hinterlegt.")
+    fname = doc.file_name or doc.file.name.rsplit("/", 1)[-1]
+    if not is_editable_text_filename(fname):
+        raise ValueError("Dieses Dateiformat kann nicht direkt bearbeitet werden.")
+    encoded = (content or "").encode("utf-8")
+    if len(encoded) > MAX_EDIT_BYTES:
+        raise ValueError(f"Datei ist zu groß für die direkte Bearbeitung (max. {MAX_EDIT_BYTES // 1024} KB).")
+
+    old_content = ""
+    try:
+        with doc.file.open("rb") as fobj:
+            old_content = read_editable_text(fobj)
+    except Exception:
+        old_content = ""
+
+    if create_backup and old_content != content:
+        DocumentBackup.objects.create(
+            document=doc,
+            file_name=fname,
+            content=old_content,
+            created_by=user if (user and getattr(user, "is_authenticated", False)) else None,
+        )
+
+    try:
+        doc.file.close()
+    except Exception:
+        pass
+
+    storage = doc.file.storage
+    existing_name = doc.file.name
+    if existing_name:
+        try:
+            if storage.exists(existing_name):
+                storage.delete(existing_name)
+            saved_name = storage.save(existing_name, ContentFile(encoded))
+            doc.file.name = saved_name
+        except PermissionError:
+            saved_name = storage.save(existing_name, ContentFile(encoded))
+            doc.file.name = saved_name
+    else:
+        doc.file.save(fname, ContentFile(encoded), save=False)
+
+    with doc.file.open("rb") as fobj:
+        doc.extracted_text = extract_text_from_file(fobj, filename=fname)
+        res = render_document_preview(fobj, filename=fname, fallback_text=doc.extracted_text or "")
+
+    doc.save(update_fields=["file", "extracted_text"])
+    return {
+        **res,
+        "raw_content": content,
+        "backups": serialize_document_backups(doc),
+    }
+
+
+def handle_document_edit_action(request, doc: Document) -> JsonResponse:
+    if not can_edit_document(request.user, doc):
+        return JsonResponse({"status": "error", "message": "Kein Schreibzugriff auf dieses Dokument."}, status=403)
+    if not doc.file:
+        return JsonResponse({"status": "error", "message": "Keine Datei hinterlegt."}, status=400)
+    fname = doc.file_name or doc.file.name.rsplit("/", 1)[-1]
+    if not is_editable_text_filename(fname):
+        return JsonResponse({"status": "error", "message": "Dieses Dateiformat kann nicht direkt bearbeitet werden."}, status=400)
+
+    payload = {}
+    if request.content_type and "application/json" in request.content_type:
+        try:
+            payload = json.loads(request.body.decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({"status": "error", "message": "Ungültiges JSON."}, status=400)
+    else:
+        payload = request.POST
+
+    action = (payload.get("action") or "save").strip()
+    try:
+        if action == "save":
+            if "content" not in payload:
+                return JsonResponse({"status": "error", "message": "Kein Inhalt übermittelt."}, status=400)
+            res = save_document_text_content(doc, str(payload.get("content", "")), user=request.user, create_backup=True)
+            return JsonResponse({"status": "ok", "title": doc.title, "filename": fname, "can_edit": True, **res})
+        if action == "restore":
+            backup_id = _to_int(payload.get("backup_id"), 0)
+            backup = doc.backups.filter(pk=backup_id).first()
+            if not backup:
+                return JsonResponse({"status": "error", "message": "Sicherheitskopie nicht gefunden."}, status=404)
+            res = save_document_text_content(doc, backup.content, user=request.user, create_backup=True)
+            return JsonResponse({"status": "ok", "title": doc.title, "filename": fname, "can_edit": True, "restored_id": backup.id, **res})
+        if action == "delete_backup":
+            backup_id = _to_int(payload.get("backup_id"), 0)
+            deleted, _ = doc.backups.filter(pk=backup_id).delete()
+            return JsonResponse({"status": "ok", "deleted": deleted, "backups": serialize_document_backups(doc)})
+        if action == "purge_backups":
+            deleted, _ = doc.backups.all().delete()
+            return JsonResponse({"status": "ok", "deleted": deleted, "backups": []})
+        return JsonResponse({"status": "error", "message": "Unbekannte Aktion."}, status=400)
+    except ValueError as exc:
+        return JsonResponse({"status": "error", "message": str(exc)}, status=400)
 
 
 def person_photo_view(request, pk):
@@ -1006,13 +1151,29 @@ def preview_document_view(request, pk):
     if not _can_access_document(request.user, doc):
         return HttpResponseForbidden("Kein Zugriff auf Dokumente.")
     fname = doc.file_name or (doc.file.name.rsplit("/", 1)[-1] if doc.file else doc.title)
+    editable = bool(doc.file and is_editable_text_filename(fname) and can_edit_document(request.user, doc))
+    raw_content = ""
     fobj = doc.file.open("rb") if doc.file else None
     try:
         res = render_document_preview(fobj, filename=fname, fallback_text=doc.extracted_text or "")
+        if editable and fobj:
+            raw_content = read_editable_text(fobj)
     finally:
         if fobj:
             fobj.close()
-    return JsonResponse({"status": "ok", "title": doc.title, "filename": fname, **res})
+    payload = {"status": "ok", "title": doc.title, "filename": fname, "can_edit": editable, **res}
+    if editable:
+        payload["edit_url"] = reverse("domain_kit:document_edit_content", args=[doc.id])
+        payload["raw_content"] = raw_content
+        payload["backups"] = serialize_document_backups(doc)
+    return JsonResponse(payload)
+
+
+@login_required
+@require_POST
+def edit_document_content_view(request, pk):
+    doc = get_object_or_404(Document, pk=pk)
+    return handle_document_edit_action(request, doc)
 
 
 @login_required

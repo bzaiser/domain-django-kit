@@ -1,7 +1,8 @@
 {% load static %}
 <div class="modal fade ds-doc-viewer-modal" id="docPreviewModal" tabindex="-1" aria-hidden="true"
      data-pdfjs-url="{% static 'design_studio/vendor/pdfjs/pdf.min.js' %}"
-     data-pdfjs-worker-url="{% static 'design_studio/vendor/pdfjs/pdf.worker.min.js' %}">
+     data-pdfjs-worker-url="{% static 'design_studio/vendor/pdfjs/pdf.worker.min.js' %}"
+     data-csrf-token="{{ csrf_token }}">
     <div class="modal-dialog modal-fullscreen-md-down modal-dialog-scrollable" id="docPreviewDialog" style="max-width: 96vw; width: 96vw; height: 94vh; margin: 3vh auto;">
         <div class="modal-content" style="height: 100%; display: flex; flex-direction: column;">
             <div class="modal-header py-2 px-3">
@@ -9,6 +10,9 @@
                     <i class="bi bi-file-earmark-text text-primary me-2"></i><span id="docPreviewTitle">Dokument-Vorschau</span>
                 </h5>
                 <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-auto">
+                    <button type="button" id="docPreviewEditBtn" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2 d-none" title="Datei bearbeiten" aria-label="Bearbeiten">
+                        <i class="bi bi-pencil-square"></i><span class="d-none d-sm-inline ms-1">Bearbeiten</span>
+                    </button>
                     <button type="button" id="docPreviewFullscreenBtn" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2" title="Vollbild umschalten" aria-label="Vollbild">
                         <i class="bi bi-arrows-fullscreen"></i>
                     </button>
@@ -103,6 +107,8 @@ if (!window._dsDocPreviewBound) {
                 previewUrl: previewUrl,
                 downloadUrl: dlUrl,
                 extracted: extracted,
+                editBtn: document.getElementById('docPreviewEditBtn'),
+                csrfToken: modalEl.dataset.csrfToken || '',
                 pdfJsUrl: modalEl.dataset.pdfjsUrl,
                 pdfWorkerUrl: modalEl.dataset.pdfjsWorkerUrl
             });

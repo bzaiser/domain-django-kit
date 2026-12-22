@@ -10,6 +10,30 @@ import zipfile
 MAX_PREVIEW_ROWS = 250
 MAX_PREVIEW_COLS = 30
 MAX_TEXT_CHARS = 120_000
+MAX_EDIT_BYTES = 512_000
+EDITABLE_TEXT_EXTS = {
+    ".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".yaml", ".yml", ".ini", ".xml", ".log",
+}
+
+
+def is_editable_text_filename(filename: str) -> bool:
+    return Path(filename or "").suffix.lower() in EDITABLE_TEXT_EXTS
+
+
+def read_editable_text(file_obj) -> str:
+    if not file_obj:
+        return ""
+    try:
+        if hasattr(file_obj, "seek"):
+            file_obj.seek(0)
+        data = file_obj.read(MAX_EDIT_BYTES + 1)
+        if hasattr(file_obj, "seek"):
+            file_obj.seek(0)
+        if len(data) > MAX_EDIT_BYTES:
+            return ""
+        return _decode_bytes(data)
+    except Exception:
+        return ""
 
 
 def _decode_bytes(data: bytes) -> str:
