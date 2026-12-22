@@ -879,6 +879,20 @@ class DomainKitTests(TestCase):
         self.assertEqual(res_ext["ext"], ".markdown")
         self.assertIn("<h2>Untertitel</h2>", res_ext["html"])
 
+        # Safe inline <img> tags with width/height/valign + XSS attribute stripping
+        img_md = (
+            '# <img src="/media/design_studio/media/img/logo.webp" width="48" height="48" valign="middle" alt="Logo"> Sammlungsverwaltung\n\n'
+            '<img src="/media/ok.png" onerror="alert(1)" style="position:fixed" alt="Safe">\n'
+            '<img src="javascript:alert(1)" alt="Blocked">\n'
+        ).encode("utf-8")
+        res_img = render_document_preview(BytesIO(img_md), filename="logo.md")["html"]
+        self.assertIn('<img src="/media/design_studio/media/img/logo.webp" alt="Logo" width="48" height="48" class="ds-md-inline-img" style="vertical-align: middle;" loading="lazy">', res_img)
+        self.assertIn("Sammlungsverwaltung</h1>", res_img)
+        self.assertIn('<img src="/media/ok.png" alt="Safe" class="img-fluid rounded my-2" loading="lazy">', res_img)
+        self.assertNotIn("onerror", res_img)
+        self.assertNotIn("position:fixed", res_img)
+        self.assertNotIn("javascript:alert", res_img)
+
     def test_document_inline_edit_backups_restore_and_cleanup(self):
         import json
         from django.core.files.uploadedfile import SimpleUploadedFile

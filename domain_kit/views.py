@@ -1144,6 +1144,13 @@ def view_document_view(request, pk):
     return resp
 
 
+def get_media_api_list_url() -> str:
+    try:
+        return reverse("design_studio:media_api_list")
+    except Exception:
+        return ""
+
+
 @login_required
 @xframe_options_sameorigin
 def preview_document_view(request, pk):
@@ -1166,6 +1173,7 @@ def preview_document_view(request, pk):
         payload["edit_url"] = reverse("domain_kit:document_edit_content", args=[doc.id])
         payload["raw_content"] = raw_content
         payload["backups"] = serialize_document_backups(doc)
+        payload["media_api_url"] = get_media_api_list_url()
     return JsonResponse(payload)
 
 

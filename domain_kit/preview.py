@@ -252,6 +252,49 @@ def _is_safe_md_url(url: str, *, allow_mailto: bool = True) -> bool:
     return False
 
 
+def _render_safe_md_img_tag(match: re.Match) -> str:
+    raw_attrs = match.group(1) or ""
+    attrs: dict[str, str] = {}
+    for m in re.finditer(r"([a-zA-Z][a-zA-Z0-9_-]*)\s*=\s*(?:&quot;([^&]*?)&quot;|&#x27;([^&]*?)&#x27;|([^\s&]+))", raw_attrs):
+        key = m.group(1).lower()
+        val = (m.group(2) if m.group(2) is not None else (m.group(3) if m.group(3) is not None else m.group(4))) or ""
+        attrs[key] = val.strip()
+
+    src = attrs.get("src", "")
+    if not _is_safe_md_url(src, allow_mailto=False):
+        return attrs.get("alt", "")
+
+    out_attrs = [f'src="{src}"']
+    alt = attrs.get("alt", "")
+    out_attrs.append(f'alt="{alt}"')
+    if attrs.get("title"):
+        out_attrs.append(f'title="{attrs["title"]}"')
+
+    w_raw = attrs.get("width", "")
+    h_raw = attrs.get("height", "")
+    w_num = None
+    if w_raw and re.match(r"^\d{1,4}(?:px|%)?$", w_raw):
+        out_attrs.append(f'width="{w_raw}"')
+        if w_raw.isdigit() or w_raw.endswith("px"):
+            w_num = int(re.sub(r"\D", "", w_raw))
+    if h_raw and re.match(r"^\d{1,4}(?:px|%)?$", h_raw):
+        out_attrs.append(f'height="{h_raw}"')
+
+    valign = (attrs.get("valign") or "").lower()
+    align = (attrs.get("align") or "").lower()
+    is_inline = valign in ("top", "middle", "bottom") or (w_num is not None and w_num <= 96)
+    cls = "ds-md-inline-img" if is_inline else "img-fluid rounded my-2"
+    if align == "left":
+        cls += " float-start me-3 mb-2"
+    elif align == "right":
+        cls += " float-end ms-3 mb-2"
+    out_attrs.append(f'class="{cls}"')
+    if valign in ("top", "middle", "bottom"):
+        out_attrs.append(f'style="vertical-align: {valign};"')
+    out_attrs.append('loading="lazy"')
+    return f"<img {' '.join(out_attrs)}>"
+
+
 def _md_inline(escaped_text: str) -> str:
     code_tokens: list[str] = []
 
@@ -261,6 +304,15 @@ def _md_inline(escaped_text: str) -> str:
         return f"\x00CODE{idx}\x00"
 
     txt = re.sub(r"`([^`\n]+)`", _stash_code, escaped_text)
+
+    img_tokens: list[str] = []
+
+    def _stash_safe_img(match: re.Match) -> str:
+        idx = len(img_tokens)
+        img_tokens.append(_render_safe_md_img_tag(match))
+        return f"\x00IMG{idx}\x00"
+
+    txt = re.sub(r"&lt;img\s+((?:(?!&lt;|&gt;)[^\n])+?)\s*/?&gt;", _stash_safe_img, txt, flags=re.IGNORECASE)
 
     def _repl_img(match: re.Match) -> str:
         alt, url = match.group(1), match.group(2).strip()
@@ -285,6 +337,8 @@ def _md_inline(escaped_text: str) -> str:
     txt = re.sub(r"(?<!\w)_([^_\n]+?)_(?!\w)", r"<em>\1</em>", txt)
     txt = re.sub(r"~~([^~\n]+?)~~", r"<del>\1</del>", txt)
 
+    for idx, img_html in enumerate(img_tokens):
+        txt = txt.replace(f"\x00IMG{idx}\x00", img_html)
     for idx, code_html in enumerate(code_tokens):
         txt = txt.replace(f"\x00CODE{idx}\x00", code_html)
     return txt
